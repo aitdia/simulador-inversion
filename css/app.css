@@ -191,3 +191,5 @@ button.seg-nom:hover b{color:var(--accent)}
 .cuenta-dlg .cambiar{background:none;border:0;color:var(--accent);font:inherit;font-size:.9rem;cursor:pointer;padding:0;align-self:flex-start}
 .cuenta-dlg .elegir{display:flex;flex-direction:column;gap:8px}
 .cuenta-dlg .elegir button{text-align:left}
+#cu-cuerpo{display:flex;flex-direction:column;gap:12px}
+#cu-cuerpo .btn{width:auto}
