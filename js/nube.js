@@ -33,9 +33,15 @@
   }
 
   function local(){var d={};CLAVES.forEach(function(k){var v=raw.get.call(localStorage,k);if(v!==null)d[k]=v;});return d;}
-  function hayDatos(d){try{var o=JSON.parse(d["simulador-compras"]||"[]");return o.length>0;}catch(e){return false;}}
+  // ¿Hay algo apuntado a mano (operaciones, seguimiento, repartos)?
+  function hayDatos(d){
+    return ["simulador-compras","simulador-seguimiento","simulador-cartera","simulador-objetivos"].some(function(k){
+      try{var o=JSON.parse(d[k]||"[]");return Array.isArray(o)&&o.length>0;}catch(e){return false;}});
+  }
   function iguales(a,b){return CLAVES.every(function(k){return (a[k]||null)===(b[k]||null);});}
   function aplicar(d){
+    // Copia de lo que había en este dispositivo antes de cambiarlo, por si hiciera falta recuperarlo.
+    try{raw.set.call(localStorage,"nube-copia-anterior",JSON.stringify({fecha:new Date().toISOString(),datos:local()}));}catch(e){}
     aplicando=true;
     try{CLAVES.forEach(function(k){if(d[k]!=null)raw.set.call(localStorage,k,d[k]);else raw.del.call(localStorage,k);});}
     finally{aplicando=false;}
@@ -55,6 +61,9 @@
     var sN=j(nube["simulador-seguimiento"],[]),sA=j(aqui["simulador-seguimiento"],[]),ss={};
     sN.forEach(function(x){ss[x.sym]=1;});
     r["simulador-seguimiento"]=JSON.stringify(sN.concat(sA.filter(function(x){return !ss[x.sym];})));
+    ["simulador-cartera","simulador-objetivos"].forEach(function(k){if(!j(nube[k],[]).length&&aqui[k])r[k]=aqui[k];});
+    var rN=j(nube["buscar-recientes"],[]);j(aqui["buscar-recientes"],[]).forEach(function(x){if(rN.indexOf(x)<0)rN.push(x);});
+    r["buscar-recientes"]=JSON.stringify(rN.slice(0,8));
     var aN=j(nube["simulador-ajustes"],{}),aA=j(aqui["simulador-ajustes"],{});
     if(!aN.clave&&aA.clave)aN.clave=aA.clave;
     r["simulador-ajustes"]=JSON.stringify(aN);
@@ -128,6 +137,10 @@
       var nube=r.data.datos||{};
       if(r.data.actualizado===m.version){return m.sucio?subir():ponerEstado("ok");}
       if(iguales(nube,aqui)){m.version=r.data.actualizado;m.sucio=false;m.base=nube;guardarMeta(m);return ponerEstado("ok");}
+      if(!m.base&&hayDatos(aqui)){                                    // primera vez en este dispositivo y ya tenía datos suyos
+        if(!hayDatos(nube))return subir();
+        preguntar(nube,aqui,r.data.actualizado);return;
+      }
       if(!m.sucio||!hayDatos(aqui)){return usarNube(nube,r.data.actualizado);}
       if(!m.base){                                                     // primera vez en este dispositivo
         if(!hayDatos(nube))return subir();
@@ -145,9 +158,9 @@
     if(cambia)location.reload();
   }
   function preguntar(nube,aqui,version){
-    var n=function(d){try{return JSON.parse(d["simulador-compras"]||"[]").length;}catch(e){return 0;}};
+    var n=function(d){try{return JSON.parse(d["simulador-compras"]||"[]").length+" operaciones, "+JSON.parse(d["simulador-seguimiento"]||"[]").length+" en seguimiento";}catch(e){return "?";}};
     abrir();
-    pintar('<p>Hay datos distintos en este dispositivo ('+n(aqui)+' operaciones) y en tu cuenta ('+n(nube)+' operaciones). ¿Qué hago?</p>'+
+    pintar('<p>Hay datos distintos en este dispositivo ('+n(aqui)+') y en tu cuenta ('+n(nube)+'). ¿Qué hago?</p>'+
       '<div class="elegir">'+
       '<button type="button" class="btn" data-elegir="juntar">Juntar los dos (recomendado)<br><span class="small">Se quedan todas las operaciones, sin repetir.</span></button>'+
       '<button type="button" class="btn sec" data-elegir="nube">Quedarme con los de mi cuenta</button>'+
