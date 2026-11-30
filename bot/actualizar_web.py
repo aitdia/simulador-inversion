@@ -5,6 +5,8 @@
   Lo usan el Simulador, Probar reparto y Mercado.
 - bot/web/mercado.js   (window.MERCADO): lo que opinan los analistas: precio objetivo (medio, más bajo y más alto),
   cuántos analistas y sus votos de compra/venta.
+- bot/web/precios.js   (window.PRECIOS): cierres diarios de los 2 últimos años de esas empresas, del S&P 500 (SPY)
+  y del cambio euro-dólar. Lo usa Mis inversiones para comparar tu cartera con el S&P 500.
 
 Lo lanza el bot cada día de bolsa después de repasar (22:30 en España). También a mano:
   python3 bot/actualizar_web.py
@@ -38,8 +40,8 @@ class Yahoo:
                 time.sleep(2 + intento * 3)
         raise ultimo
 
-    def serie(self, sym):
-        j = self._json("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=max&interval=1d" % sym)
+    def serie(self, sym, rango="max"):
+        j = self._json("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=1d" % (sym, rango))
         res = j["chart"]["result"][0]
         adj = res["indicators"].get("adjclose", [{}])[0].get("adjclose") or res["indicators"]["quote"][0]["close"]
         out = []
@@ -142,6 +144,34 @@ def opinion(y, sym, previa, hoy):
     return e
 
 
+def precios_diarios(y, diarios, hoy):
+    """Guarda en precios.js los cierres de cada día de bolsa (fechas del SPY), alineados en columnas."""
+    f_pre = os.path.join(WEB, "precios.js")
+    if "SPY" not in diarios:
+        return
+    fechas = sorted(diarios["SPY"])
+    try:
+        fx = dict(y.serie("EURUSD=X", "2y"))
+    except Exception:
+        fx = {}
+    series = {}
+    for k, d in diarios.items():
+        fila, ult = [], None
+        for f in fechas:
+            ult = d.get(f, ult)
+            fila.append(round(ult, 4 if ult is not None and ult < 10 else 2) if ult is not None else None)
+        series[k] = fila
+    eur, ult = [], None
+    for f in fechas:
+        ult = fx.get(f, ult)
+        eur.append(round(ult, 5) if ult else None)
+    with open(f_pre + ".tmp", "w", encoding="utf-8") as f:
+        f.write("// Generado automáticamente por bot/actualizar_web.py el %s con datos de Yahoo Finance.\n"
+                "// Cierres diarios (con dividendos) de los 2 últimos años. eurusd: dólares por 1 euro.\n" % hoy)
+        f.write("window.PRECIOS=" + js({"fechas": fechas, "series": series, "eurusd": eur}) + ";\n")
+    os.replace(f_pre + ".tmp", f_pre)
+
+
 def js(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
@@ -155,6 +185,8 @@ def main():
     hoy = datetime.now(NY).strftime("%Y-%m-%d")
     bien, mal = 0, []
     nuevas = []
+    diarios = {}
+    desde = (datetime.now(NY) - timedelta(days=731)).strftime("%Y-%m-%d")
     for d in empresas:
         sym = d["sym"].split(":")[1]
         try:
@@ -190,6 +222,16 @@ def main():
         f.write("window.MERCADO=" + js({"consultado": hoy, "fuente": "Yahoo Finance", "empresas": ops}) + ";\n")
     os.replace(f_emp + ".tmp", f_emp)
     os.replace(f_mer + ".tmp", f_mer)
+    for d in nuevas:
+        try:
+            diarios[d["id"]] = {f: v for f, v in y.serie(d["sym"].split(":")[1], "2y") if f >= desde}
+        except Exception as e:
+            mal.append("%s diario (%s)" % (d["id"], e))
+        time.sleep(0.3)
+    try:
+        precios_diarios(y, diarios, hoy)
+    except Exception as e:
+        mal.append("precios diarios (%s)" % e)
     nota = "Web actualizada: %d de %d empresas." % (bien, len(empresas))
     if mal:
         nota += " Sin cambios: " + ", ".join(mal[:6])

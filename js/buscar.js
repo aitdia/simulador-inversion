@@ -4,7 +4,7 @@
   "use strict";
   var $=function(id){return document.getElementById(id);};
   var API="https://finnhub.io/api/v1/";
-  var actual=null,pedido=0,BOT=null;
+  var actual=null,pedido=0,BOT=null,cmp=null,ultimo=null;
 
   function clave(){return window.INV&&window.INV.ajustes&&window.INV.ajustes.clave||"";}
   function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -104,20 +104,22 @@
     if(p.length===2&&BOLSAS[p[1]])return BOLSAS[p[1]]+":"+(p[1]==="HK"?String(+p[0]):p[0]);
     return sym;
   }
-  function grafico(sym){
+  function grafico(sym,otra){
     var box=$("bs-tv");box.innerHTML="";
     var w=document.createElement("div");w.className="tradingview-widget-container";w.style.height="100%";
     var inner=document.createElement("div");inner.className="tradingview-widget-container__widget";inner.style.height="100%";w.appendChild(inner);
     var sc=document.createElement("script");sc.async=true;sc.src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
-    var dark=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;
-    sc.text=JSON.stringify({autosize:true,symbol:simboloTV(sym),interval:"D",range:"12M",timezone:"Europe/Madrid",theme:dark?"dark":"light",style:"3",locale:"es",allow_symbol_change:true,hide_side_toolbar:false,support_host:"https://www.tradingview.com"});
+    var dark=window.TEMA?window.TEMA.oscuro():false;
+    sc.text=JSON.stringify({autosize:true,symbol:simboloTV(sym),interval:"D",range:"12M",timezone:"Europe/Madrid",theme:dark?"dark":"light",style:otra?"2":"3",locale:"es",allow_symbol_change:!otra,hide_side_toolbar:false,support_host:"https://www.tradingview.com",
+      compareSymbols:otra?[{symbol:simboloTV(otra),position:"SameScale"}]:[]});
     w.appendChild(sc);box.appendChild(w);
   }
 
   // ---------- Abrir una acción ----------
   function abrir(sym){
     sym=String(sym).trim().toUpperCase();if(!sym)return;
-    var yo=++pedido;actual=sym;guardarReciente(sym);estadoClave();
+    var yo=++pedido;actual=sym;cmp=null;guardarReciente(sym);estadoClave();
+    $("bs-cmp-form").hidden=false;$("bs-sec-cmp").hidden=true;$("bs-cmp-quitar").hidden=true;$("bs-cmp-q").value="";
     if(location.hash!=="#buscar")location.hash="#buscar";
     $("bs-res").hidden=false;$("bs-msg").textContent=clave()?"Cargando "+sym+"…":"";
     $("bs-nombre").textContent=sym;$("bs-sub").textContent="";$("bs-logo").hidden=true;
@@ -142,6 +144,7 @@
   }
 
   function pintar(sym,x){
+    ultimo={sym:sym,x:x};
     var loc=local(sym),q=x.q&&x.q.c?x.q:null,pf=x.perfil&&x.perfil.name?x.perfil:null,m=x.met||{};
     var curQ=sym.indexOf(".")>-1&&pf?pf.currency:"USD";
     var curM=pf?(pf.currency||curQ):curQ;                 // los números de la empresa van en la moneda de su bolsa de origen
@@ -173,6 +176,7 @@
     }
     // Botones
     var b=[];
+    if(window.SEG)b.push('<button type="button" class="btn sec" data-seguir="'+esc(sym)+'" data-nombre="'+esc(pf?pf.name:(loc.e?loc.e.name:sym))+'" data-precio="'+(q?q.c:"")+'">'+(window.SEG.tiene(sym)?"★ La sigues":"☆ Seguirla")+'</button>');
     if(loc.e)b.push('<button type="button" class="btn sec" data-sim="'+esc(loc.e.id)+'">Simularla</button>');
     b.push('<a class="btn sec" target="_blank" rel="noopener" href="https://www.tradingview.com/symbols/'+esc(simboloTV(sym).replace(":","-"))+'/">TradingView</a>');
     b.push('<a class="btn sec" target="_blank" rel="noopener" href="https://finance.yahoo.com/quote/'+esc(sym)+'">Yahoo Finance</a>');
@@ -284,10 +288,79 @@
   }
 
   $("bs-acciones").addEventListener("click",function(e){
+    var sg=e.target.closest("[data-seguir]");
+    if(sg){
+      var s0=sg.dataset.seguir;
+      if(window.SEG.tiene(s0))window.SEG.quitar(s0);else window.SEG.anadir(s0,sg.dataset.nombre,parseFloat(sg.dataset.precio)||null);
+      sg.textContent=window.SEG.tiene(s0)?"★ La sigues":"☆ Seguirla";return;
+    }
     var b=e.target.closest("[data-sim]");if(!b)return;
     var chip=document.querySelector('#chips button[data-id="'+b.dataset.sim+'"]');if(chip)chip.click();
     location.hash="#simulador";
   });
+
+  // ---------- Comparar dos acciones ----------
+  if(window.COT)window.COT.sugerir($("bs-cmp-q"),$("bs-lista"));
+  $("bs-cmp-form").addEventListener("submit",function(ev){
+    ev.preventDefault();if(!actual)return;
+    var q=$("bs-cmp-q").value;if(!q.trim())return;
+    resolver(q).then(function(sym){if(sym&&sym!==actual)comparar(sym);});
+  });
+  $("bs-cmp-quitar").addEventListener("click",function(){
+    cmp=null;$("bs-sec-cmp").hidden=true;this.hidden=true;$("bs-cmp-q").value="";grafico(actual);
+  });
+  function comparar(b){
+    cmp=b;var a=actual,yo=pedido;
+    grafico(a,b);$("bs-cmp-quitar").hidden=false;
+    $("bs-sec-cmp").hidden=false;$("bs-cmp-tit").textContent=a+" contra "+b;$("bs-cmp-sub").textContent="Cargando…";
+    $("bs-cmp-body").innerHTML="";$("bs-cmp-anios").innerHTML="";
+    var C=window.COT,datos=function(s){return Promise.all([C.precio(s),C.perfil(s),C.numeros(s),C.analistas(s)]);};
+    Promise.all([datos(a),datos(b)]).then(function(r){
+      if(yo!==pedido||cmp!==b)return;
+      var A=info(a,r[0]),B=info(b,r[1]);
+      $("bs-cmp-a").textContent=A.nombre;$("bs-cmp-b").textContent=B.nombre;
+      $("bs-cmp-tit").textContent=A.nombre+" contra "+B.nombre;
+      $("bs-cmp-sub").textContent=(C.clave()?"":"Sin clave de Finnhub solo se comparan los datos propios de la web. ")+"El gráfico de arriba enseña las dos juntas en %, desde el mismo punto de partida.";
+      var F=[
+        ["Precio",A.q&&A.q.c,B.q&&B.q.c,function(x,o){return mon(x,o.cur);},0],
+        ["Hoy",A.q&&A.q.dp,B.q&&B.q.dp,pc,1],
+        ["Tamaño de la empresa",A.pf&&A.pf.marketCapitalization,B.pf&&B.pf.marketCapitalization,function(x,o){return tamano(x,o.cur);},0],
+        ["Este mes",A.m.monthToDatePriceReturnDaily,B.m.monthToDatePriceReturnDaily,pc,1],
+        ["3 meses",A.m["13WeekPriceReturnDaily"],B.m["13WeekPriceReturnDaily"],pc,1],
+        ["En lo que va de año",A.m.yearToDatePriceReturnDaily,B.m.yearToDatePriceReturnDaily,pc,1],
+        ["1 año",A.m["52WeekPriceReturnDaily"],B.m["52WeekPriceReturnDaily"],pc,1],
+        ["5 años",A.e&&A.e.back&&A.e.back[3],B.e&&B.e.back&&B.e.back[3],pc,1],
+        ["10 años",A.e&&A.e.back&&A.e.back[4],B.e&&B.e.back&&B.e.back[4],pc,1],
+        ["Peor caída de su historia",A.e&&A.e.dd,B.e&&B.e.dd,pc,1],
+        ["PER",A.m.peTTM,B.m.peTTM,function(x){return num(x,1)+" veces";},0],
+        ["Crecimiento de ventas",A.m.revenueGrowthTTMYoy,B.m.revenueGrowthTTMYoy,pc,1],
+        ["Margen de beneficio",A.m.netProfitMarginTTM,B.m.netProfitMarginTTM,function(x){return pc(x,false);},1],
+        ["Rentabilidad del capital (ROE)",A.m.roeTTM,B.m.roeTTM,function(x){return pc(x,false);},1],
+        ["Deuda / fondos propios",A.m["totalDebt/totalEquityQuarterly"],B.m["totalDebt/totalEquityQuarterly"],function(x){return num(x,2);},-1],
+        ["Dividendo al año",A.m.currentDividendYieldTTM,B.m.currentDividendYieldTTM,function(x){return pc(x,false);},1],
+        ["Beta (riesgo)",A.m.beta,B.m.beta,function(x){return num(x,2);},-1],
+        ["Analistas que dicen comprar",A.compra,B.compra,function(x){return num(x,0)+" %";},1],
+        ["Potencial según analistas",A.pot,B.pot,pc,1]
+      ].filter(function(f){return f[1]!=null||f[2]!=null;});
+      $("bs-cmp-body").innerHTML=F.map(function(f){
+        var ma=f[4]&&f[1]!=null&&f[2]!=null&&(f[4]>0?f[1]>f[2]:f[1]<f[2]),mb=f[4]&&f[1]!=null&&f[2]!=null&&(f[4]>0?f[2]>f[1]:f[2]<f[1]);
+        return '<tr><td>'+f[0]+'</td><td class="num'+(ma?" mejor":"")+'">'+(f[1]==null?"—":f[3](f[1],A))+'</td><td class="num'+(mb?" mejor":"")+'">'+(f[2]==null?"—":f[3](f[2],B))+'</td></tr>';
+      }).join("");
+      if(A.e&&B.e&&A.e.yrs&&B.e.yrs&&A.e.yrs.length&&B.e.yrs.length){
+        var y0a=A.e.y0||2016,y0b=B.e.y0||2016,desde=Math.max(y0a,y0b),hasta=Math.min(y0a+A.e.yrs.length,y0b+B.e.yrs.length)-1,h=[];
+        for(var y=desde;y<=hasta;y++){var va=A.e.yrs[y-y0a],vb=B.e.yrs[y-y0b];h.push('<span><i>'+y+'</i><b class="'+(va>vb?"up":"")+'">'+pc(va)+'</b> · <b class="'+(vb>va?"up":"")+'">'+pc(vb)+'</b></span>');}
+        if(h.length)$("bs-cmp-anios").innerHTML='<p class="small"><b>Año a año</b> ('+esc(A.nombre)+' · '+esc(B.nombre)+', con dividendos):</p><div class="bs-anios">'+h.join("")+'</div>';
+      }
+    });
+  }
+  function info(sym,r){
+    var loc=local(sym),q=r[0],pf=r[1]&&r[1].name?r[1]:null,m=r[2]&&r[2].metric||{},rec=r[3]&&r[3][0];
+    var tot=rec?rec.strongBuy+rec.buy+rec.hold+rec.sell+rec.strongSell:0;
+    var p=q?q.c:(loc.m?loc.m.precio:null);
+    return {nombre:pf?pf.name:(loc.e?loc.e.name:sym),q:q,pf:pf,m:m,e:loc.e,cur:sym.indexOf(".")>-1&&pf?pf.currency:"USD",
+      compra:tot?(rec.strongBuy+rec.buy)/tot*100:null,pot:loc.m&&loc.m.objetivo&&p?(loc.m.objetivo/p-1)*100:null};
+  }
+  window.addEventListener("tema",function(){if(actual)grafico(actual,cmp);});
 
   // Arranque
   pintarRecientes();estadoClave();

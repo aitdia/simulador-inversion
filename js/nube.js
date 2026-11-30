@@ -1,0 +1,234 @@
+// Cuenta y sincronización entre móvil y ordenador con Supabase.
+// Tus datos se guardan como siempre en este navegador y, si entras con tu cuenta, también en tu
+// base de datos de Supabase: al abrir la web en otro sitio se bajan solos.
+// La tabla solo deja leer y escribir a su dueño (reglas RLS), así que nadie más ve tus datos.
+// Va al principio de la página para enterarse de todo lo que se guarda.
+(function(){
+  "use strict";
+  // Datos públicos del proyecto de Supabase (se pueden ver sin problema; la clave secreta NO va aquí).
+  var CONFIG={url:"",clave:"",tabla:"inversion_datos"};
+  var CLAVES=["simulador-compras","simulador-precios","simulador-ajustes","simulador-objetivos","simulador-cartera",
+    "simulador-inv","simulador-seguimiento","buscar-recientes"];
+  var META="nube-meta";
+  var listo=!!(CONFIG.url&&CONFIG.clave);
+  var sb=null,usuario=null,estado="",temp=null,aplicando=false,subiendo=false,ultimaBajada=0;
+  var oyentes=[];
+
+  var raw={get:Storage.prototype.getItem,set:Storage.prototype.setItem,del:Storage.prototype.removeItem};
+  function leerMeta(){try{return JSON.parse(raw.get.call(localStorage,META)||"{}")||{};}catch(e){return {};}}
+  function guardarMeta(m){try{raw.set.call(localStorage,META,JSON.stringify(m));}catch(e){}}
+
+  // Cada vez que la web guarda algo que se sincroniza, se apunta como pendiente de subir.
+  Storage.prototype.setItem=function(k,v){
+    raw.set.call(this,k,v);
+    if(this===localStorage&&!aplicando&&CLAVES.indexOf(k)>-1)cambioLocal();
+  };
+  Storage.prototype.removeItem=function(k){
+    raw.del.call(this,k);
+    if(this===localStorage&&!aplicando&&CLAVES.indexOf(k)>-1)cambioLocal();
+  };
+  function cambioLocal(){
+    var m=leerMeta();m.sucio=true;guardarMeta(m);
+    if(usuario){clearTimeout(temp);temp=setTimeout(subir,1500);ponerEstado("sube");}
+  }
+
+  function local(){var d={};CLAVES.forEach(function(k){var v=raw.get.call(localStorage,k);if(v!==null)d[k]=v;});return d;}
+  function hayDatos(d){try{var o=JSON.parse(d["simulador-compras"]||"[]");return o.length>0;}catch(e){return false;}}
+  function iguales(a,b){return CLAVES.every(function(k){return (a[k]||null)===(b[k]||null);});}
+  function aplicar(d){
+    aplicando=true;
+    try{CLAVES.forEach(function(k){if(d[k]!=null)raw.set.call(localStorage,k,d[k]);else raw.del.call(localStorage,k);});}
+    finally{aplicando=false;}
+  }
+
+  // Junta dos copias: todas las operaciones de las dos (sin repetir), el precio más reciente
+  // de cada empresa y todas las acciones seguidas. Lo demás, de la nube.
+  function juntar(nube,aqui){
+    var r={};CLAVES.forEach(function(k){r[k]=nube[k]!=null?nube[k]:aqui[k];});
+    var j=function(s,def){try{var x=JSON.parse(s);return x==null?def:x;}catch(e){return def;}};
+    var opsN=j(nube["simulador-compras"],[]),opsA=j(aqui["simulador-compras"],[]),ids={};
+    opsN.forEach(function(o){ids[o.id]=1;});
+    r["simulador-compras"]=JSON.stringify(opsN.concat(opsA.filter(function(o){return !ids[o.id];})));
+    var pN=j(nube["simulador-precios"],{}),pA=j(aqui["simulador-precios"],{});
+    Object.keys(pA).forEach(function(k){if(!pN[k]||(pA[k].fecha||"")>(pN[k].fecha||""))pN[k]=pA[k];});
+    r["simulador-precios"]=JSON.stringify(pN);
+    var sN=j(nube["simulador-seguimiento"],[]),sA=j(aqui["simulador-seguimiento"],[]),ss={};
+    sN.forEach(function(x){ss[x.sym]=1;});
+    r["simulador-seguimiento"]=JSON.stringify(sN.concat(sA.filter(function(x){return !ss[x.sym];})));
+    var aN=j(nube["simulador-ajustes"],{}),aA=j(aqui["simulador-ajustes"],{});
+    if(!aN.clave&&aA.clave)aN.clave=aA.clave;
+    r["simulador-ajustes"]=JSON.stringify(aN);
+    return r;
+  }
+
+  // ---------- Subir y bajar ----------
+  function subir(){
+    if(!usuario||subiendo)return Promise.resolve();
+    subiendo=true;var ahora=new Date().toISOString();
+    return sb.from(CONFIG.tabla).upsert({user_id:usuario.id,datos:local(),actualizado:ahora}).select("actualizado").single()
+      .then(function(r){
+        if(r.error)throw r.error;
+        var m=leerMeta();m.version=r.data.actualizado;m.sucio=false;m.subido=Date.now();guardarMeta(m);ponerEstado("ok");
+      }).catch(function(e){ponerEstado("error",e&&e.message);})
+      .then(function(){subiendo=false;});
+  }
+  function bajar(forzar){
+    if(!usuario)return Promise.resolve();
+    if(!forzar&&Date.now()-ultimaBajada<20000)return Promise.resolve();
+    ultimaBajada=Date.now();
+    return sb.from(CONFIG.tabla).select("datos,actualizado").eq("user_id",usuario.id).maybeSingle().then(function(r){
+      if(r.error)throw r.error;
+      var m=leerMeta(),aqui=local();
+      if(!r.data){return subir();}                                   // primera vez: sube lo de este dispositivo
+      var nube=r.data.datos||{};
+      if(r.data.actualizado===m.version){return m.sucio?subir():ponerEstado("ok");}
+      if(iguales(nube,aqui)){m.version=r.data.actualizado;m.sucio=false;guardarMeta(m);return ponerEstado("ok");}
+      if(!m.sucio||!hayDatos(aqui)){return usarNube(nube,r.data.actualizado);}
+      if(!hayDatos(nube)){return subir();}
+      preguntar(nube,aqui,r.data.actualizado);                       // cambios en los dos sitios
+    }).catch(function(e){ponerEstado("error",e&&e.message);});
+  }
+  function usarNube(nube,version){
+    aplicar(nube);var m=leerMeta();m.version=version;m.sucio=false;guardarMeta(m);
+    ponerEstado("ok");
+    location.reload();
+  }
+  function preguntar(nube,aqui,version){
+    var n=function(d){try{return JSON.parse(d["simulador-compras"]||"[]").length;}catch(e){return 0;}};
+    abrir();
+    pintar('<p>Hay datos distintos en este dispositivo ('+n(aqui)+' operaciones) y en tu cuenta ('+n(nube)+' operaciones). ¿Qué hago?</p>'+
+      '<div class="elegir">'+
+      '<button type="button" class="btn" data-elegir="juntar">Juntar los dos (recomendado)<br><span class="small">Se quedan todas las operaciones, sin repetir.</span></button>'+
+      '<button type="button" class="btn sec" data-elegir="nube">Quedarme con los de mi cuenta</button>'+
+      '<button type="button" class="btn sec" data-elegir="aqui">Quedarme con los de este dispositivo</button></div>');
+    cuerpo().onclick=function(e){
+      var b=e.target.closest("[data-elegir]");if(!b)return;
+      var x=b.dataset.elegir;
+      if(x==="aqui"){subir().then(function(){cerrar();});return;}
+      if(x==="nube"){usarNube(nube,version);return;}
+      aplicar(juntar(nube,aqui));var m=leerMeta();m.sucio=true;guardarMeta(m);
+      subir().then(function(){location.reload();});
+    };
+  }
+
+  // ---------- Botón y ventana de la cuenta ----------
+  var $=function(id){return document.getElementById(id);};
+  function cuerpo(){return $("cu-cuerpo");}
+  function pintar(h){cuerpo().innerHTML=h;cuerpo().onclick=null;}
+  function abrir(){var d=$("cuenta-dlg");if(!d.open)d.showModal();}
+  function cerrar(){var d=$("cuenta-dlg");if(d.open)d.close();}
+  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  function nombre(){return usuario&&(usuario.user_metadata&&usuario.user_metadata.nombre)||"";}
+
+  function ponerEstado(e,detalle){
+    estado=e;
+    var b=$("cuenta-btn");if(!b)return;
+    var ico=b.querySelector(".cuenta-ico"),txt=$("cuenta-txt");
+    if(!usuario){ico.textContent="";txt.textContent="Entrar";b.title="Entra para tener tus datos en el móvil y en el ordenador";var s0=b.querySelector(".sync");if(s0)s0.remove();return;}
+    ico.textContent=(nombre()||usuario.email||"?").charAt(0).toUpperCase();
+    txt.textContent=nombre()||"Mi cuenta";
+    var s=b.querySelector(".sync");if(!s){s=document.createElement("span");s.className="sync";b.appendChild(s);}
+    s.className="sync"+(e==="sube"?" sube":e==="error"?" error":"");
+    b.title=e==="error"?"No se ha podido sincronizar"+(detalle?": "+detalle:""):e==="sube"?"Guardando en tu cuenta…":"Sincronizado con tu cuenta";
+    oyentes.forEach(function(f){try{f();}catch(x){}});
+  }
+
+  function formulario(modo,aviso){
+    var crear=modo==="crear";
+    pintar('<form id="cu-form">'+
+      '<p class="small muted">'+(crear?"Crea tu cuenta una vez y entra con ella en el móvil y en el ordenador: tus inversiones, tu lista de seguimiento y tu clave de Finnhub estarán en los dos.":"Entra con tu cuenta para tener los mismos datos en el móvil y en el ordenador.")+'</p>'+
+      (crear?'<label>Tu nombre<input type="text" name="nombre" autocomplete="given-name" required></label>':'')+
+      '<label>Correo<input type="email" name="email" autocomplete="email" required></label>'+
+      '<label>Contraseña<input type="password" name="pass" autocomplete="'+(crear?"new-password":"current-password")+'" minlength="8" required></label>'+
+      '<button type="submit" class="btn">'+(crear?"Crear cuenta":"Entrar")+'</button>'+
+      '<p class="small" id="cu-msg" aria-live="polite">'+(aviso||"")+'</p>'+
+      '<button type="button" class="cambiar" data-modo="'+(crear?"entrar":"crear")+'">'+(crear?"Ya tengo cuenta: entrar":"No tengo cuenta: crearla")+'</button>'+
+      (crear?'':'<button type="button" class="cambiar" data-modo="olvido">He olvidado la contraseña</button>')+
+      '</form>');
+    cuerpo().onclick=function(e){var b=e.target.closest("[data-modo]");if(b){if(b.dataset.modo==="olvido")olvido();else formulario(b.dataset.modo);}};
+    $("cu-form").addEventListener("submit",function(e){
+      e.preventDefault();var f=e.target,msg=$("cu-msg"),email=f.email.value.trim(),pass=f.pass.value;
+      msg.textContent=crear?"Creando la cuenta…":"Entrando…";
+      var p=crear?sb.auth.signUp({email:email,password:pass,options:{data:{nombre:f.nombre.value.trim()},emailRedirectTo:location.origin+location.pathname}})
+                 :sb.auth.signInWithPassword({email:email,password:pass});
+      p.then(function(r){
+        f.pass.value="";
+        if(r.error){msg.textContent=traducir(r.error.message);return;}
+        if(crear&&!r.data.session){formulario("entrar","Te he enviado un correo a "+esc(email)+". Pulsa el enlace para confirmar la cuenta y luego entra aquí.");return;}
+        cerrar();
+      });
+    });
+  }
+  function olvido(){
+    pintar('<form id="cu-form"><p class="small muted">Te mando un correo con un enlace para poner una contraseña nueva.</p><label>Correo<input type="email" name="email" autocomplete="email" required></label><button type="submit" class="btn">Enviar enlace</button><p class="small" id="cu-msg" aria-live="polite"></p><button type="button" class="cambiar" data-modo="entrar">Volver</button></form>');
+    cuerpo().onclick=function(e){if(e.target.closest("[data-modo]"))formulario("entrar");};
+    $("cu-form").addEventListener("submit",function(e){
+      e.preventDefault();var email=e.target.email.value.trim();
+      sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname}).then(function(r){
+        $("cu-msg").textContent=r.error?traducir(r.error.message):"Listo. Mira tu correo.";});
+    });
+  }
+  function nuevaPass(){
+    abrir();
+    pintar('<form id="cu-form"><p class="small muted">Escribe tu contraseña nueva.</p><label>Contraseña nueva<input type="password" name="pass" autocomplete="new-password" minlength="8" required></label><button type="submit" class="btn">Guardar</button><p class="small" id="cu-msg" aria-live="polite"></p></form>');
+    $("cu-form").addEventListener("submit",function(e){
+      e.preventDefault();var p=e.target.pass.value;e.target.pass.value="";
+      sb.auth.updateUser({password:p}).then(function(r){$("cu-msg").textContent=r.error?traducir(r.error.message):"Contraseña cambiada.";});
+    });
+  }
+  function panel(){
+    var m=leerMeta();
+    pintar('<p><b>'+esc(nombre()||"Tu cuenta")+'</b><br><span class="small muted">'+esc(usuario.email)+'</span></p>'+
+      '<p class="small">'+(estado==="error"?'<span class="down">No se ha podido sincronizar la última vez.</span>':estado==="sube"?"Guardando en tu cuenta…":"Todo sincronizado"+(m.subido?" (última subida: "+new Date(m.subido).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+")":"")+".")+'</p>'+
+      '<p class="small muted">Lo que apuntas aquí se guarda solo en tu cuenta y aparece en tus otros dispositivos al abrir la web. Se sincronizan tus operaciones, precios, repartos, la lista de seguimiento y la clave de Finnhub. El tema claro u oscuro es de cada dispositivo.</p>'+
+      '<div class="acciones"><button type="button" class="btn sec" data-x="sync">Sincronizar ahora</button><button type="button" class="btn sec" data-x="salir">Cerrar sesión</button></div>'+
+      '<p class="small muted">Al cerrar sesión tus datos se quedan en este navegador, pero dejan de sincronizarse.</p>');
+    cuerpo().onclick=function(e){
+      var b=e.target.closest("[data-x]");if(!b)return;
+      if(b.dataset.x==="sync"){b.disabled=true;var mm=leerMeta();(mm.sucio?subir():bajar(true)).then(function(){panel();});}
+      else sb.auth.signOut().then(function(){cerrar();});
+    };
+  }
+  function traducir(t){
+    t=String(t||"");
+    if(/Invalid login/i.test(t))return "El correo o la contraseña no son correctos.";
+    if(/Email not confirmed/i.test(t))return "Todavía no has confirmado el correo. Mira tu bandeja de entrada (y el spam).";
+    if(/already registered/i.test(t))return "Ese correo ya tiene cuenta. Entra con él.";
+    if(/at least|weak/i.test(t))return "La contraseña es demasiado corta o fácil (mínimo 8 caracteres).";
+    if(/rate limit/i.test(t))return "Demasiados intentos seguidos. Espera un poco.";
+    if(/signups not allowed|Signups/i.test(t))return "No se pueden crear cuentas nuevas en esta web.";
+    return "No ha funcionado: "+t;
+  }
+
+  // ---------- Arranque ----------
+  function cargarLibreria(){
+    return new Promise(function(ok,mal){
+      if(window.supabase)return ok();
+      var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+      s.onload=function(){ok();};s.onerror=mal;document.head.appendChild(s);
+    });
+  }
+  function iniciar(){
+    var b=$("cuenta-btn");
+    if(!listo){if(b)b.hidden=true;return;}
+    b.addEventListener("click",function(){abrir();if(!sb)pintar('<p class="small muted">Cargando…</p>');else if(usuario)panel();else formulario("entrar");});
+    $("cu-cerrar").addEventListener("click",cerrar);
+    $("cuenta-dlg").addEventListener("click",function(e){if(e.target===this)cerrar();});
+    cargarLibreria().then(function(){
+      sb=window.supabase.createClient(CONFIG.url,CONFIG.clave,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+      sb.auth.onAuthStateChange(function(ev,ses){
+        var antes=usuario&&usuario.id;usuario=ses&&ses.user||null;
+        if(ev==="PASSWORD_RECOVERY"){nuevaPass();return;}
+        ponerEstado(usuario?"ok":"");
+        if(usuario&&usuario.id!==antes)setTimeout(function(){bajar(true);},0);
+        if($("cuenta-dlg").open&&!/cu-form|elegir/.test(cuerpo().innerHTML)){if(usuario)panel();else formulario("entrar");}
+      });
+      document.addEventListener("visibilitychange",function(){if(!document.hidden)bajar(false);});
+      window.addEventListener("pagehide",function(){if(leerMeta().sucio&&usuario)subir();});
+    }).catch(function(){ponerEstado("error","no carga Supabase");});
+    ponerEstado("");
+  }
+
+  window.NUBE={nombre:nombre,activo:function(){return !!usuario;},alCambiar:function(f){oyentes.push(f);}};
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",iniciar);else iniciar();
+})();

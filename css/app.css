@@ -1,0 +1,193 @@
+/* ==========================================================================
+   Rediseño: barra de arriba, menú del móvil, Inicio, seguimiento, glosario y cuenta.
+   Va después de estilos.css y cambia algunos de sus valores.
+   ========================================================================== */
+:root{
+  --bg:#f4f6f5; --surface:#ffffff; --surface-2:#f8faf9; --ink:#122220; --muted:#5a6b67; --line:#dfe6e3;
+  --accent:#0d6b5e; --accent-soft:#dcefe9; --accent-ink:#ffffff;
+  --up:#13804f; --up-soft:#e2f4ea; --down:#c8372d; --down-soft:#fbe7e5;
+  --shadow:0 1px 2px rgba(16,32,29,.05),0 4px 16px rgba(16,32,29,.05);
+  --radius:14px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1513; --surface:#141f1d; --surface-2:#182522; --ink:#e6eeeb; --muted:#93a8a2; --line:#243431;
+    --accent:#4fd1b5; --accent-soft:#163530; --accent-ink:#06201b;
+    --up:#3ccf8a; --up-soft:#123326; --down:#ff6f63; --down-soft:#3a1d1a;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1513; --surface:#141f1d; --surface-2:#182522; --ink:#e6eeeb; --muted:#93a8a2; --line:#243431;
+  --accent:#4fd1b5; --accent-soft:#163530; --accent-ink:#06201b;
+  --up:#3ccf8a; --up-soft:#123326; --down:#ff6f63; --down-soft:#3a1d1a;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+}
+
+body{-webkit-font-smoothing:antialiased}
+.wrap{max-width:1100px;padding-top:24px;gap:22px}
+.view{gap:22px}
+.panel{border-radius:var(--radius);box-shadow:var(--shadow);border-color:var(--line)}
+.btn{color:var(--accent-ink);border-radius:10px}
+.btn.sec{color:var(--accent);background:transparent}
+.btn:hover{filter:brightness(1.06)}
+.mini{border-radius:8px}
+.fact{background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
+.chips button[aria-pressed=true]{color:var(--accent-ink)}
+.up{color:var(--up)} .down{color:var(--down)}
+.fact b.down{color:var(--down)}
+td.bad .v{color:var(--bad)}
+.warn{border-radius:10px}
+footer{padding-bottom:12px}
+input,select,textarea{color-scheme:inherit}
+
+/* ---------- Barra de arriba ---------- */
+.topbar{display:block;position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 86%,transparent);
+  -webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1100px;width:100%;margin:0 auto;padding:10px 20px 6px;display:flex;align-items:center;gap:12px}
+.marca{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.15rem;color:var(--ink);text-decoration:none;margin-right:auto}
+.marca-ico{width:32px;height:32px;border-radius:9px;background:var(--accent);display:grid;place-items:center}
+.marca-ico svg{width:20px;height:20px;fill:none;stroke:var(--accent-ink);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.top-acc{display:flex;align-items:center;gap:8px}
+.estado-bolsa{display:inline-flex;align-items:center;gap:6px;color:var(--muted);padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.punto{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--muted)}
+.punto.si{background:var(--up);box-shadow:0 0 0 3px var(--up-soft)}
+.icon-btn{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.icon-btn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.icon-btn svg .lleno{fill:currentColor;stroke:none}
+.cuenta-btn{font:inherit;font-size:.9rem;font-weight:600;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 6px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.cuenta-ico{width:26px;height:26px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.cuenta-ico:empty::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid currentColor;box-sizing:border-box}
+.cuenta-btn .sync{width:7px;height:7px;border-radius:50%;background:var(--up)}
+.cuenta-btn .sync.sube{background:var(--bad)}
+.cuenta-btn .sync.error{background:var(--down)}
+
+/* Pestañas (ordenador) */
+.tabs{max-width:1100px;margin:0 auto;padding:4px 16px 0;border:0;gap:2px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{white-space:nowrap;padding:9px 12px 11px;border:0;border-radius:0;margin:0;color:var(--muted);font-size:.95rem;position:relative}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current=page]{background:transparent;color:var(--ink);border:0}
+.tabs a[aria-current=page]::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--accent)}
+
+/* Menú de abajo (móvil) */
+.abajo{display:none}
+@media (max-width:760px){
+  .tabs{display:none}
+  .topbar-in{padding:10px 14px}
+  .estado-bolsa{padding:4px 8px}
+  .cuenta-btn{padding:0 6px}
+  .cuenta-btn #cuenta-txt{display:none}
+  body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .abajo{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;
+    background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .abajo a,.abajo button{font:inherit;font-size:.68rem;font-weight:600;color:var(--muted);text-decoration:none;background:none;border:0;
+    display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px;border-radius:10px;cursor:pointer;text-align:center;line-height:1.15}
+  .abajo svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .abajo [aria-current=page]{color:var(--accent)}
+  .abajo [aria-current=page] svg{background:var(--accent-soft);border-radius:999px;padding:2px 12px;width:48px;box-sizing:content-box;margin:-2px 0}
+}
+@media (max-width:420px){.estado-bolsa{display:none}}
+
+/* Hoja (Más y Cuenta) */
+.hoja{border:1px solid var(--line);border-radius:18px;padding:18px;background:var(--surface);color:var(--ink);width:min(460px,calc(100vw - 24px));box-shadow:var(--shadow)}
+.hoja::backdrop{background:rgba(0,0,0,.45)}
+.hoja-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.hoja-cab h2{font-size:1.2rem}
+.hoja-lista{display:flex;flex-direction:column;gap:6px}
+.hoja-lista a{display:flex;flex-direction:column;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);text-decoration:none}
+.hoja-lista a span{font-size:.85rem;color:var(--muted)}
+.hoja-lista a[aria-current=page]{border-color:var(--accent)}
+@media (max-width:760px){
+  .hoja{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+}
+
+/* ---------- Cabecera de cada pestaña ---------- */
+.hola{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:6px 16px}
+.hola h1{font-size:clamp(1.6rem,3.6vw,2.2rem)}
+.hola p{margin-top:4px}
+
+/* ---------- Inicio ---------- */
+.in-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.in-grid.dos{grid-template-columns:1fr 1fr}
+@media (max-width:900px){.in-grid{grid-template-columns:1fr 1fr}.in-grid .in-cartera{grid-column:1/-1}}
+@media (max-width:640px){.in-grid,.in-grid.dos{grid-template-columns:1fr}}
+.tarjeta{gap:8px}
+.tar-cab{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tar-cab h2{font-size:1.02rem;color:var(--muted);font-family:var(--body);font-weight:600}
+.tar-cab .mini{align-self:center}
+.grande{font-family:var(--mono);font-size:clamp(1.6rem,3.4vw,2.1rem);font-weight:500;letter-spacing:-.02em;line-height:1.1}
+.lineas{display:flex;flex-direction:column;gap:2px;font-size:.88rem}
+.lineas b{font-weight:600}
+.in-diario{background:var(--surface-2);border-radius:10px;padding:8px 10px;color:var(--muted);margin-top:4px}
+.in-cartera{background:linear-gradient(135deg,var(--accent-soft),var(--surface) 70%)}
+.warn-panel{border-left:4px solid var(--bad)}
+
+.hoy-lista,.seg-lista,.res-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-width:none}
+.hoy-lista li{display:grid;grid-template-columns:1fr auto 70px 72px;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.hoy-lista li:last-child,.seg-lista li:last-child,.res-lista li:last-child{border-bottom:0}
+.hoy-lista .num{text-align:right;font-size:.92rem}
+.barra-dp{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;display:flex}
+.barra-dp i{display:block;height:100%;border-radius:3px;background:var(--muted)}
+.barra-dp i.up{background:var(--up)} .barra-dp i.down{background:var(--down);margin-left:auto}
+.seg-nom{font:inherit;color:var(--ink);background:none;border:0;padding:0;text-align:left;cursor:pointer;display:flex;flex-direction:column;min-width:0}
+.seg-nom b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.seg-nom:hover b{color:var(--accent)}
+@media (max-width:460px){.hoy-lista li{grid-template-columns:1fr auto 64px}.barra-dp{display:none}}
+
+.seg-form{display:flex;gap:8px}
+.seg-form .btn,.bs-form .btn{width:auto;flex:none}
+.seg-form input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.seg-item{display:grid;grid-template-columns:1fr auto;grid-template-areas:"nom p" "desde bot" "alerta alerta" "form form";gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.seg-item .seg-nom{grid-area:nom}
+.seg-p{grid-area:p;display:flex;flex-direction:column;align-items:flex-end}
+.seg-desde{grid-area:desde;color:var(--muted)}
+.seg-bot{grid-area:bot;display:flex;gap:6px;justify-content:flex-end}
+.seg-bot .quitar{color:var(--muted)}
+.seg-alerta{grid-area:alerta;color:var(--down);font-weight:600}
+.seg-alerta.tenue{color:var(--muted);font-weight:400}
+.seg-item.salta{background:var(--down-soft);border-radius:10px;padding:10px;border-bottom:0;margin:4px 0}
+.seg-aviso{grid-area:form;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.85rem;background:var(--surface-2);border-radius:10px;padding:8px 10px}
+.seg-aviso input{font:inherit;font-family:var(--mono);width:84px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin-left:4px}
+
+.res-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.res-lista li{display:flex;gap:12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.res-fecha{display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:46px;border-radius:10px;background:var(--accent-soft);color:var(--accent);font-size:.72rem;line-height:1.05;flex:none;text-transform:uppercase}
+.res-fecha b{font-size:1.2rem;font-family:var(--mono)}
+
+/* ---------- Tú contra el S&P 500 ---------- */
+.fact.destaca{background:var(--accent-soft);border-color:transparent}
+.fact span b{font-family:inherit;font-size:inherit}
+.bt-leyenda .l-base{background:var(--line);height:3px}
+
+/* ---------- Comparar acciones ---------- */
+.bs-cmp-form{align-items:center;flex-wrap:wrap}
+.bs-cmp-form label{flex:none}
+.bs-cmp-form input{font-size:.95rem!important;padding:8px 10px!important}
+.tabla-cmp2{min-width:420px}
+.tabla-cmp2 th:nth-child(n+2),.tabla-cmp2 td:nth-child(n+2){text-align:right}
+.tabla-cmp2 td:first-child{color:var(--muted);font-size:.9rem}
+.tabla-cmp2 td.mejor{color:var(--up);font-weight:600;background:var(--up-soft)}
+.bs-anios b{font-weight:500}
+
+/* ---------- Glosario ---------- */
+.g{text-decoration:underline dotted color-mix(in srgb,var(--accent) 70%,transparent);text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:help}
+.g:focus-visible{outline:2px solid var(--accent);border-radius:3px}
+.g-pop{position:fixed;z-index:50;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px;font-size:.85rem;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:4px}
+.g-pop a{color:var(--accent-soft)}
+:root[data-theme="dark"] .g-pop a{color:var(--accent)}
+.gl-q{font:inherit;font-size:1.05rem;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.gl-lista{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.gl-item{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);transition:box-shadow .3s}
+.gl-item dt{font-family:var(--display);font-weight:700;margin-bottom:4px}
+.gl-item dd{margin:0;font-size:.92rem;color:var(--muted)}
+.gl-item.resalta{box-shadow:0 0 0 3px var(--accent)}
+
+/* ---------- Cuenta ---------- */
+.cuenta-dlg form{display:flex;flex-direction:column;gap:10px}
+.cuenta-dlg label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.9rem}
+.cuenta-dlg input{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.cuenta-dlg .cambiar{background:none;border:0;color:var(--accent);font:inherit;font-size:.9rem;cursor:pointer;padding:0;align-self:flex-start}
+.cuenta-dlg .elegir{display:flex;flex-direction:column;gap:8px}
+.cuenta-dlg .elegir button{text-align:left}
