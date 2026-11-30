@@ -45,6 +45,15 @@ jobs:
             python3 bot/bot.py "${{ steps.modo.outputs.modo }}" ${{ inputs.forzar && '--forzar' || '' }}
           fi
 
+      - name: Mantener despierta la base de datos de Supabase
+        # El plan gratis pausa el proyecto si pasa una semana sin uso. Con esta consulta cada hora no se duerme.
+        # La clave es la pública (publishable): no da acceso a los datos de nadie.
+        continue-on-error: true
+        run: |
+          curl -s -o /dev/null -w "Supabase: %{http_code}\n" -m 20 \
+            "https://fgqnqzrrfyvrmtpwhclj.supabase.co/rest/v1/inversion_datos?select=user_id&limit=1" \
+            -H "apikey: sb_publishable_HztMQLMz9LWbuGJcyxLN1A_gmE6cQ13"
+
       - name: Guardar lo que ha hecho
         run: |
           git config user.name "bot-inversion"

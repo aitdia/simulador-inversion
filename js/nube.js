@@ -6,7 +6,7 @@
 (function(){
   "use strict";
   // Datos públicos del proyecto de Supabase (se pueden ver sin problema; la clave secreta NO va aquí).
-  var CONFIG={url:"",clave:"",tabla:"inversion_datos"};
+  var CONFIG={url:"https://fgqnqzrrfyvrmtpwhclj.supabase.co",clave:"sb_publishable_HztMQLMz9LWbuGJcyxLN1A_gmE6cQ13",tabla:"inversion_datos"};
   var CLAVES=["simulador-compras","simulador-precios","simulador-ajustes","simulador-objetivos","simulador-cartera",
     "simulador-inv","simulador-seguimiento","buscar-recientes"];
   var META="nube-meta";
@@ -61,16 +61,61 @@
     return r;
   }
 
+  // Junta cambios hechos en los dos sitios desde la última sincronización (base):
+  // lo que solo ha cambiado en un lado se queda; si cambió en los dos, se mezcla elemento a elemento
+  // (una operación borrada en un lado se queda borrada).
+  function fusion(base,nube,aqui){
+    var r={};
+    CLAVES.forEach(function(k){
+      var b=base[k]==null?null:base[k],n=nube[k]==null?null:nube[k],a=aqui[k]==null?null:aqui[k];
+      if(a===b||a===n)r[k]=n;else if(n===b)r[k]=a;else r[k]=mezclar(k,b,n,a);
+      if(r[k]===null)delete r[k];
+    });
+    return r;
+  }
+  function mezclar(k,b,n,a){
+    var j=function(s,def){try{var x=JSON.parse(s);return x==null?def:x;}catch(e){return def;}};
+    var lista={"simulador-compras":"id","simulador-seguimiento":"sym"}[k];
+    if(lista){
+      var B=j(b,[]),N=j(n,[]),A=j(a,[]),mapa=function(l){var m={};l.forEach(function(x){if(x&&x[lista]!=null)m[x[lista]]=x;});return m;};
+      var mb=mapa(B),mn=mapa(N),ma=mapa(A),orden=[],visto={};
+      N.concat(A).forEach(function(x){var id=x&&x[lista];if(id!=null&&!visto[id]){visto[id]=1;orden.push(id);}});
+      return JSON.stringify(orden.map(function(id){
+        var enB=id in mb,enN=id in mn,enA=id in ma,sb_=JSON.stringify(mb[id]);
+        if(enB&&(!enN||!enA))return null;                        // borrada en un lado
+        if(enN&&enA)return JSON.stringify(ma[id])!==sb_&&JSON.stringify(mn[id])===sb_?ma[id]:mn[id];
+        return enN?mn[id]:ma[id];
+      }).filter(Boolean));
+    }
+    if(k==="simulador-precios"||k==="simulador-ajustes"){
+      var on=j(n,{}),oa=j(a,{}),ob=j(b,{});
+      Object.keys(oa).forEach(function(c){
+        if(JSON.stringify(oa[c])===JSON.stringify(ob[c]))return;
+        if(k==="simulador-precios"&&on[c]&&(on[c].fecha||"")>(oa[c].fecha||""))return;
+        on[c]=oa[c];
+      });
+      return JSON.stringify(on);
+    }
+    return n;
+  }
+
   // ---------- Subir y bajar ----------
+  // Antes de subir mira si otro dispositivo ha subido algo mientras tanto: si es así, primero junta.
   function subir(){
     if(!usuario||subiendo)return Promise.resolve();
-    subiendo=true;var ahora=new Date().toISOString();
-    return sb.from(CONFIG.tabla).upsert({user_id:usuario.id,datos:local(),actualizado:ahora}).select("actualizado").single()
-      .then(function(r){
-        if(r.error)throw r.error;
-        var m=leerMeta();m.version=r.data.actualizado;m.sucio=false;m.subido=Date.now();guardarMeta(m);ponerEstado("ok");
-      }).catch(function(e){ponerEstado("error",e&&e.message);})
-      .then(function(){subiendo=false;});
+    subiendo=true;
+    var t=CONFIG.tabla,m0=leerMeta();
+    return sb.from(t).select("actualizado").eq("user_id",usuario.id).maybeSingle().then(function(r){
+      if(r.error)throw r.error;
+      if(r.data&&m0.version&&r.data.actualizado!==m0.version){subiendo=false;return bajar(true);}
+      var ahora=new Date().toISOString(),enviado=local();
+      return sb.from(t).upsert({user_id:usuario.id,datos:enviado,actualizado:ahora}).select("actualizado").single().then(function(r2){
+        if(r2.error)throw r2.error;
+        var m=leerMeta();m.version=r2.data.actualizado;m.sucio=!iguales(enviado,local());m.subido=Date.now();m.base=enviado;guardarMeta(m);
+        ponerEstado(m.sucio?"sube":"ok");subiendo=false;
+        if(m.sucio){clearTimeout(temp);temp=setTimeout(subir,1500);}
+      });
+    }).catch(function(e){subiendo=false;ponerEstado("error",e&&e.message);});
   }
   function bajar(forzar){
     if(!usuario)return Promise.resolve();
@@ -82,16 +127,22 @@
       if(!r.data){return subir();}                                   // primera vez: sube lo de este dispositivo
       var nube=r.data.datos||{};
       if(r.data.actualizado===m.version){return m.sucio?subir():ponerEstado("ok");}
-      if(iguales(nube,aqui)){m.version=r.data.actualizado;m.sucio=false;guardarMeta(m);return ponerEstado("ok");}
+      if(iguales(nube,aqui)){m.version=r.data.actualizado;m.sucio=false;m.base=nube;guardarMeta(m);return ponerEstado("ok");}
       if(!m.sucio||!hayDatos(aqui)){return usarNube(nube,r.data.actualizado);}
-      if(!hayDatos(nube)){return subir();}
-      preguntar(nube,aqui,r.data.actualizado);                       // cambios en los dos sitios
+      if(!m.base){                                                     // primera vez en este dispositivo
+        if(!hayDatos(nube))return subir();
+        preguntar(nube,aqui,r.data.actualizado);return;                // y datos distintos en los dos sitios
+      }
+      var junto=fusion(m.base,nube,aqui);                              // cambios en los dos sitios desde la última vez
+      aplicar(junto);m.sucio=true;m.version=r.data.actualizado;guardarMeta(m);
+      return subir().then(function(){if(!iguales(junto,aqui))location.reload();});
     }).catch(function(e){ponerEstado("error",e&&e.message);});
   }
   function usarNube(nube,version){
-    aplicar(nube);var m=leerMeta();m.version=version;m.sucio=false;guardarMeta(m);
+    var cambia=!iguales(nube,local());
+    aplicar(nube);var m=leerMeta();m.version=version;m.sucio=false;m.base=nube;guardarMeta(m);
     ponerEstado("ok");
-    location.reload();
+    if(cambia)location.reload();
   }
   function preguntar(nube,aqui,version){
     var n=function(d){try{return JSON.parse(d["simulador-compras"]||"[]").length;}catch(e){return 0;}};
@@ -104,9 +155,9 @@
     cuerpo().onclick=function(e){
       var b=e.target.closest("[data-elegir]");if(!b)return;
       var x=b.dataset.elegir;
-      if(x==="aqui"){subir().then(function(){cerrar();});return;}
+      if(x==="aqui"){var m1=leerMeta();m1.version=version;guardarMeta(m1);subir().then(function(){cerrar();});return;}
       if(x==="nube"){usarNube(nube,version);return;}
-      aplicar(juntar(nube,aqui));var m=leerMeta();m.sucio=true;guardarMeta(m);
+      aplicar(juntar(nube,aqui));var m=leerMeta();m.sucio=true;m.version=version;guardarMeta(m);
       subir().then(function(){location.reload();});
     };
   }
