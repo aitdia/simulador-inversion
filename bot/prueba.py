@@ -14,7 +14,7 @@
 
 Es una simulación con dinero ficticio: no es una recomendación de inversión.
 """
-import json, os, sys, time, warnings
+import gzip, json, os, sys, time, warnings
 from datetime import datetime
 import numpy as np
 
@@ -56,18 +56,20 @@ def matrices(datos, syms, cal):
     N = len(cal)
     C = np.full((len(syms), N), np.nan)
     V = np.full((len(syms), N), np.nan)
+    B = np.full((len(syms), N), np.nan)          # cierre normal (sin ajustar por dividendos), si lo hay
     for k, s in enumerate(syms):
-        for f, c, v in datos[s]:
-            i = pos.get(f)
+        for x in datos[s]:
+            i = pos.get(x[0])
             if i is not None:
-                C[k, i], V[k, i] = c, v
+                C[k, i], V[k, i] = x[1], x[2]
+                B[k, i] = x[3] if len(x) > 3 else x[1]
         ok = np.where(~np.isnan(C[k]))[0]
         if len(ok):                   # rellena huecos sueltos con el cierre anterior
             a, b = ok[0], ok[-1]
             for i in range(a + 1, b + 1):
                 if np.isnan(C[k, i]):
                     C[k, i] = C[k, i - 1]
-    return C, V
+    return C, V, B
 
 
 def caminos(c):
@@ -172,6 +174,8 @@ VERSIONES = [
     ("Como antes: ~110 empresas y 22 reglas", "110", False, False, False, "fija", "igual"),
     ("Con las ~510 empresas", "todas", False, False, False, "fija", "igual"),
     ("+ reglas nuevas (fuerza, volumen, resultados)", "todas", True, False, False, "fija", "igual"),
+    ("+ salidas por volatilidad (sin contexto)", "todas", True, False, False, "vol", "igual"),
+    ("+ salidas por volatilidad + más dinero si confía más (sin contexto)", "todas", True, False, False, "vol", "confianza"),
     ("+ contexto (tendencia larga de cada empresa)", "todas", True, True, False, "fija", "igual"),
 ]
 for _vix in (False, True):
@@ -199,20 +203,24 @@ def main():
     base110 = list(dict.fromkeys(cfg["tuyas"] + cfg["grandes"]))
     todas = list(dict.fromkeys(base110 + ([] if os.environ.get("BOT_SOLO110") else cfg.get("sp500", []))))
     datos = descargar(todas + ["^VIX"])
+    ahora_ny = datetime.now(yahoo.NY)
+    if ahora_ny.weekday() < 5 and ahora_ny.hour < 16:      # con la bolsa abierta, el día de hoy aún no ha cerrado
+        hoy_ny = ahora_ny.strftime("%Y-%m-%d")
+        datos = {s: [x for x in v if x[0] < hoy_ny] for s, v in datos.items()}
     if "SPY" not in datos:
         raise SystemExit("Sin datos del S&P 500 no se puede hacer la prueba.")
-    cal = [f for f, _, _ in datos["SPY"]]
+    cal = [x[0] for x in datos["SPY"]]
     N = len(cal)
     syms = [s for s in todas if s in datos and len(datos[s]) > 60]
     sin_datos = [s for s in todas if s not in syms]
     print("Calendario %s → %s (%d días). %d empresas con datos; sin datos: %s" % (cal[0], cal[-1], N, len(syms), sin_datos or "ninguna"), flush=True)
-    C, V = matrices(datos, syms, cal)
+    C, V, B = matrices(datos, syms, cal)
     S = len(syms)
     idx = {s: i for i, s in enumerate(syms)}
     en110 = np.array([s in set(base110) for s in syms])
     vix = np.full(N, np.nan)
     if "^VIX" in datos:
-        pv = {f: c for f, c, _ in datos["^VIX"]}
+        pv = {x[0]: x[1] for x in datos["^VIX"]}
         ult = np.nan
         for t, f in enumerate(cal):
             ult = pv.get(f, ult)
@@ -283,11 +291,11 @@ def main():
                         ev_val.append(vals[t])
                         ev_110.append(en110[k])
                 if t > N - 45:
-                    faltan = [sid for e, sid in enumerate(motor.SALIDAS) if res[e][1][t] == 0]
+                    faltan = [e for e in range(len(motor.SALIDAS)) if res[e][1][t] == 0]
                     if faltan:
                         pendientes.append({"sym": syms[k], "regla": motor.IDS[ri], "ctx": motor.CONTEXTOS[cx - 1] if cx else None,
-                                           "regimen4": int(reg4[t]), "fecha": cal[t], "precio": round(float(C[k, t]), 4),
-                                           "spy": round(float(spy[t]), 4), "sigma": round(float(T["sigma"][t]), 5) if T["sigma"][t] == T["sigma"][t] else None,
+                                           "regimen4": int(reg4[t]), "fecha": cal[t], "precio": round(float(B[k, t]), 4),
+                                           "spy": round(float(B[idx["SPY"], t]), 4), "sigma": round(float(T["sigma"][t]), 5) if T["sigma"][t] == T["sigma"][t] else None,
                                            "faltan": faltan})
     ev_dia, ev_idx, ev_val, ev_110 = (np.array(ev_dia), np.array(ev_idx), np.array(ev_val), np.array(ev_110, dtype=bool))
     orden = np.argsort(ev_dia, kind="stable")
@@ -391,21 +399,34 @@ def main():
     def cagr(v1):
         return (v1 / cap) ** (252 / n) - 1
     filas = []
+    mitad = n // 2
+    def tramo(cv, a, b):
+        return (cv[b - 1] / cv[a]) ** (252 / (b - a)) - 1
+    fs0 = [c[1] for c in base_curva]
+    spy1, spy2 = tramo(fs0, 0, mitad), tramo(fs0, mitad, n)
     for cart in carteras:
+        m1, m2 = tramo(cart.curva, 0, mitad), tramo(cart.curva, mitad, n)
         filas.append({"nombre": cart.nombre, "final": cart.curva[-1], "anual": cagr(cart.curva[-1]),
-                      "caida": max_caida(cart.curva), "ops": len(cart.ops)})
-        print("  %-75s %9.0f $  %+5.1f %%/año  caída %5.1f %%  %d ops" % (cart.nombre, cart.curva[-1], cagr(cart.curva[-1]) * 100,
-                                                                     max_caida(cart.curva) * 100, len(cart.ops)))
+                      "caida": max_caida(cart.curva), "ops": len(cart.ops), "m1": m1, "m2": m2,
+                      "calmar": cagr(cart.curva[-1]) / max(0.05, -max_caida(cart.curva))})
+        print("  %-75s %9.0f $  %+5.1f %%/año  caída %5.1f %%  mitades %+5.1f / %+5.1f %%  %d ops" % (
+            cart.nombre, cart.curva[-1], cagr(cart.curva[-1]) * 100, max_caida(cart.curva) * 100, m1 * 100, m2 * 100, len(cart.ops)))
+    print("  (S&P 500 por mitades: %+5.1f / %+5.1f %%)" % (spy1 * 100, spy2 * 100))
     fs = [c[1] for c in base_curva]
     fu = [c[3] for c in base_curva]
     print("  S&P 500: %.0f $ (%+.1f %%/año, caída %.1f %%) | Todas a partes iguales: %.0f $ (%+.1f %%/año)" % (
         fs[-1], cagr(fs[-1]) * 100, max_caida(fs) * 100, fu[-1], cagr(fu[-1]) * 100))
-    # La elegida: la que más gana entre las que tienen todas las reglas, sin caer mucho más que el índice
-    lim = max_caida(fs) - 0.10
-    elegibles = [i for i, c in enumerate(carteras) if c.cfg["nuevas"] and filas[i]["caida"] >= lim] or [i for i, c in enumerate(carteras) if c.cfg["nuevas"]]
-    ib = max(elegibles, key=lambda i: filas[i]["final"])
+    # La elegida: entre las que ganan al S&P 500 en las dos mitades de la prueba, la que más gana por cada punto
+    # de caída (rentabilidad al año / peor caída). Así no se elige una que solo acertó en una época.
+    elegibles = [i for i, c in enumerate(carteras) if c.cfg["nuevas"] and filas[i]["m1"] > spy1 and filas[i]["m2"] > spy2] \
+        or [i for i, c in enumerate(carteras) if c.cfg["nuevas"]]
+    ib = max(elegibles, key=lambda i: filas[i]["calmar"])
     best = carteras[ib]
     print("Elegida: %s" % best.nombre, flush=True)
+    top = sorted(best.ops, key=lambda o: -o["resultado"])
+    tot = sum(o["resultado"] for o in best.ops)
+    print("  Resultado de todas las ventas: %.0f $. Las 10 mejores: %.0f $ (%s)" % (
+        tot, sum(o["resultado"] for o in top[:10]), ", ".join("%s %s %+.0f%%" % (o["sym"], o["fecha"][:7], o["pct"] * 100) for o in top[:10])))
 
     curva = [[base_curva[i][0], best.curva[i], base_curva[i][1], base_curva[i][2]] for i in range(n)]
     anual = {}
@@ -467,18 +488,18 @@ def main():
     est, rec = {}, {}
     nombres_salida = list(motor.SALIDAS)
     for M, f, dest in ((m.L, fl, est), (m.R, fr, rec)):
-        nz = np.argwhere(M[0] * f > 0.01)
+        nz = np.argwhere(M[0] * f > 0.3)
         for ri, cx, rg, e in nz:
             regla = motor.IDS[ri] + ("@" + motor.CONTEXTOS[cx - 1] if cx else "")
-            dest[motor.clave(regla, regs[rg], nombres_salida[e])] = [round(float(M[q][ri, cx, rg, e] * f), 4) for q in range(3)]
-    fm = os.path.join(AQUI, "memoria.json")
+            dest[motor.clave(regla, regs[rg], nombres_salida[e])] = [round(float(M[q][ri, cx, rg, e] * f), 3) for q in range(3)]
+    fm = os.path.join(AQUI, "memoria.json.gz")
     sombra = []
     for x in pendientes:
         x["regimen"] = regs[x.pop("regimen4")]
         sombra.append(x)
-    memoria = {"version": 3, "aprendido_desde": cal[0], "aprendido_hasta": cal[-1], "modelo": best.cfg, "version_nombre": best.nombre,
+    memoria = {"version": 3, "aprendido_desde": cal[0], "aprendido_hasta": cal[-1], "ultimo_dia": cal[-1], "modelo": best.cfg, "version_nombre": best.nombre,
                "est": est, "rec": rec, "sombra": sombra}
-    with open(fm, "w", encoding="utf-8") as f:
+    with gzip.open(fm, "wt", encoding="utf-8", compresslevel=9) as f:
         json.dump(memoria, f, ensure_ascii=False, separators=(",", ":"))
     print("Memoria del bot en vivo cambiada: %d estadísticas, %d señales pendientes. Versión: %s." % (len(est), len(sombra), best.nombre))
 

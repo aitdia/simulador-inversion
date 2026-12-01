@@ -17,7 +17,7 @@ de todas las empresas; no se guarda en el repositorio, va en la caché de GitHub
 Precios: Yahoo Finance (de 20 en 20); si falla, Finnhub (FINNHUB_KEY). Finnhub también da las fechas de resultados.
 Pruebas sin internet: BOT_MOCK=1 (precios inventados) y BOT_AHORA=2026-11-23T10:45 (hora de Nueva York).
 """
-import json, math, os, random, sys, time, urllib.request, urllib.error
+import gzip, json, math, os, random, sys, time, urllib.request, urllib.error
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -26,7 +26,7 @@ import motor, yahoo  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 F_DATOS = os.path.join(AQUI, "datos.json")
-F_MEMORIA = os.path.join(AQUI, "memoria.json")
+F_MEMORIA = os.path.join(AQUI, "memoria.json.gz")
 F_WEBHIST = os.path.join(AQUI, "historial.json")
 F_CACHE = os.path.join(AQUI, "cache", "historia.json")
 F_CONFIG = os.path.join(AQUI, "config.json")
@@ -35,7 +35,8 @@ MAX_HIST = 300
 MAX_OPS = 2000
 MAX_RESUMENES = 120
 MODELO_INICIAL = {"nuevas": True, "ctx": False, "vix": False, "salidas": "fija", "tam": "igual"}
-REGS = motor.regimenes(True)          # se aprende siempre con 4 tipos de mercado; sin VIX se juntan
+REGS = motor.regimenes(True)
+TODAS_SALIDAS = list(motor.SALIDAS)       # en la memoria, las salidas pendientes van por su número en esta lista          # se aprende siempre con 4 tipos de mercado; sin VIX se juntan
 
 
 # ---------------------------------------------------------------- tiempo
@@ -146,15 +147,20 @@ def bajar_historia(syms, H):
     """Vuelve a bajar 2 años de cada empresa (cierre normal y volumen). Si alguna falla, se queda la que había."""
     if mock():
         return 0
-    bien = 0
+    bien, seguidos = 0, 0
     for s in syms:
         try:
             h = yahoo.historia(s, "2y")
             if len(h) > 30:
                 H[s] = h[-MAX_HIST:]
                 bien += 1
+            seguidos = 0
         except Exception as e:
             print("  historia de %s: %s" % (s, e))
+            seguidos += 1
+            if seguidos >= 10:            # Yahoo no responde: no insiste, sigue con lo que tenga
+                print("  Yahoo no responde; dejo la historia como estaba.")
+                break
         time.sleep(0.2)
     return bien
 
@@ -168,10 +174,18 @@ def ultimo_dia_de_bolsa_cerrado():
     return d.strftime("%Y-%m-%d")
 
 
-def historia_al_dia(H, syms):
-    """Se asegura de tener la historia hasta el último cierre; si la caché no está o es vieja, la vuelve a bajar."""
+def dia_laborable_anterior(t):
+    d = t - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d.strftime("%Y-%m-%d")
+
+
+def historia_al_dia(H, syms, hasta=None):
+    """Se asegura de tener la historia hasta el último cierre; si la caché no está o es vieja, la vuelve a bajar.
+    (Un festivo hace que una vez la baje de más: no pasa nada.)"""
     spy = H.get("SPY") or [[""]]
-    if spy[-1][0] >= ultimo_dia_de_bolsa_cerrado() and sum(1 for s in syms if s in H) > len(syms) * 0.8:
+    if spy[-1][0] >= (hasta or ultimo_dia_de_bolsa_cerrado()) and sum(1 for s in syms if s in H) > len(syms) * 0.8:
         return False
     print("La historia no está al día (%s): la bajo de nuevo…" % spy[-1][0], flush=True)
     bajar_historia(syms, H)
@@ -191,7 +205,7 @@ def cargar():
         d = json.load(f)
     mem = None
     if os.path.exists(F_MEMORIA):
-        with open(F_MEMORIA, encoding="utf-8") as f:
+        with gzip.open(F_MEMORIA, "rt", encoding="utf-8") as f:
             mem = json.load(f)
     if mem is None:                       # paso desde la versión anterior: lo aprendido estaba en datos.json
         def cuatro(k):
@@ -206,6 +220,9 @@ def cargar():
             d.pop(k, None)
         d["version"] = 3
     mem.setdefault("modelo", dict(MODELO_INICIAL))
+    for k in ("est", "rec", "sombra", "historial"):     # lo aprendido vive en memoria.json
+        d.pop(k, None)
+    d["version"] = 3
     return cfg, d, mem, leer_cache()
 
 
@@ -222,8 +239,11 @@ def guardar(d, mem=None):
     _escribir(F_DATOS, d)
     if mem is not None:
         for m in ("est", "rec"):
-            mem[m] = {k: [round(x, 4) for x in v] for k, v in mem.get(m, {}).items() if v[0] > 0.005}
-        _escribir(F_MEMORIA, mem)
+            mem[m] = {k: [round(x, 3) for x in v] for k, v in mem.get(m, {}).items() if v[0] > 0.3}
+        tmp = F_MEMORIA + ".tmp"
+        with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=9) as f:
+            json.dump(mem, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, F_MEMORIA)
 
 
 def guardar_historial_web(d, H):
@@ -488,19 +508,24 @@ def repasar(cfg, d, mem, H, forzar=False):
     if not forzar and (t.weekday() >= 5 or t.hour < 16):
         return "La sesión de hoy no ha terminado; no repaso."
     syms = universo(cfg)
-    bajar_historia(syms + ["^VIX"], H)
+    historia_al_dia(H, syms + ["^VIX"], hasta=dia_laborable_anterior(t))
     qs = precios(syms + ["^VIX"], H)
     spy = qs.get("SPY")
     if not spy:
         return "No he podido obtener precios; no repaso."
+    # Si el cierre anterior de una empresa no cuadra con su historia (por ejemplo, tras un «split»), se vuelve a bajar
+    raras = [s for s, q in qs.items() if H.get(s) and q.get("pc") and H[s][-1][0] < t.strftime("%Y-%m-%d")
+             and abs(H[s][-1][1] / q["pc"] - 1) > 0.15]
+    if raras:
+        bajar_historia(raras[:40], H)
     fecha = datetime.fromtimestamp(spy["t"], NY).strftime("%Y-%m-%d") if spy["t"] else t.strftime("%Y-%m-%d")
     if not forzar and fecha != t.strftime("%Y-%m-%d"):
         return "Hoy no ha habido bolsa (festivo); no repaso."
-    for s, q in qs.items():                 # el cierre de hoy, por si la historia de Yahoo aún no lo trae
+    for s, q in qs.items():                 # el cierre y el volumen de hoy se añaden a la historia
         h = H.setdefault(s, [])
         if h and h[-1][0] == fecha:
-            continue
-        if not h or h[-1][0] < fecha:
+            h[-1] = [fecha, round(q["c"], 4), q.get("v") or h[-1][2]]
+        elif not h or h[-1][0] < fecha:
             h.append([fecha, round(q["c"], 4), q.get("v") or 0])
         del h[:-MAX_HIST]
     dia_nuevo = mem.get("ultimo_dia", "") < fecha
@@ -527,10 +552,11 @@ def repasar(cfg, d, mem, H, forzar=False):
                 camino.append(c)
                 camino_spy.append(spy_dia[f])
         siguen = []
-        for sid in x["faltan"]:
+        for f_ in x["faltan"]:
+            sid = TODAS_SALIDAS[f_] if isinstance(f_, int) else f_
             r = motor.ventaja(x["precio"], camino, x["spy"], camino_spy, sid, coste, x.get("sigma"))
             if r is None:
-                siguen.append(sid)
+                siguen.append(f_)
                 continue
             for k in motor.con_contexto(x["regla"], x.get("ctx")):
                 motor.anotar(mem["est"], k, x["regimen"], sid, r[0], mem.setdefault("rec", {}))
@@ -556,7 +582,7 @@ def repasar(cfg, d, mem, H, forzar=False):
                     continue
                 mem["sombra"].append({"sym": s, "regla": rid, "ctx": ctx, "regimen": reg4, "fecha": fecha,
                                       "precio": round(fila["p"], 4), "spy": round(spy["c"], 4),
-                                      "sigma": round(sig, 5) if sig == sig else None, "faltan": list(motor.SALIDAS)})
+                                      "sigma": round(sig, 5) if sig == sig else None, "faltan": list(range(len(TODAS_SALIDAS)))})
                 nuevas += 1
     mem["ultimo_dia"] = fecha
     d["regimen"], d["regimen4"] = motor.base(reg4), reg4
@@ -606,8 +632,10 @@ def preparar(cfg, d, mem):
     return txt
 
 
-def semanal(cfg, d):
+def semanal(cfg, d, H=None):
     t = ahora()
+    if H is not None:                       # una vez por semana, la historia entera de nuevo (corrige ajustes)
+        bajar_historia(universo(cfg) + ["^VIX"], H)
     desde = (t - timedelta(days=7)).strftime("%Y-%m-%d")
     ops = [o for o in d["operaciones"] if o["fecha"] > desde]
     ventas = [o for o in ops if o["tipo"] == "venta"]
@@ -686,7 +714,7 @@ def main():
     elif modo == "preparar":
         nota = preparar(cfg, d, mem)
     elif modo == "semanal":
-        nota = semanal(cfg, d)
+        nota = semanal(cfg, d, H)
     else:
         raise SystemExit("Modo desconocido: " + modo)
     if json.dumps((H.get("SPY") or [[""]])[-1]) + str(len(H)) != cache_antes:
