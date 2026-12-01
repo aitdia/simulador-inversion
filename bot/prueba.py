@@ -462,6 +462,8 @@ def main():
         "mejor": max(ops, key=lambda o: o["pct"]) if ops else None, "peor": min(ops, key=lambda o: o["pct"]) if ops else None,
         "anios": anios, "por_regla": por_regla,
         "curva": [[c[0], round(c[1], 2), round(c[2], 2), round(c[3], 2)] for c in semanal],
+        "concentracion": {"total": round(tot, 2), "top10": round(sum(o["resultado"] for o in top[:10]), 2),
+                          "lista": [[o["sym"], o["fecha"], round(o["pct"], 4)] for o in top[:10]]},
         "variantes": {"calculado": cal[-1], "elegida": best.nombre,
                       "filas": [[f["nombre"], round(f["final"]), round(f["caida"], 3), round(f["anual"], 4), f["ops"]] for f in filas]},
     }

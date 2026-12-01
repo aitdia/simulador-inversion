@@ -243,11 +243,12 @@
       '1) Las empresas que vigila son las del S&amp;P 500 de <i>hoy</i>: hace 10 años nadie sabía que lo serían, y las que se hundieron por el camino no están en la lista. Por eso la comparación justa es con «todas sus empresas a partes iguales», que tiene la misma ventaja. '+
       '2) «Tus empresas» las has elegido sabiendo cómo les ha ido (Nvidia, AMD…), así que esa línea parece mejor de lo que habría sido de verdad. '+
       '3) Hay mucha suerte: detalles mínimos del bot cambian mucho el resultado de los 10 años. '+
+      (P.concentracion&&P.concentracion.total>0?'4) Mucho depende de pocas operaciones: las 10 mejores dan el '+Math.round(P.concentracion.top10/P.concentracion.total*100)+' % de lo ganado ('+P.concentracion.lista.slice(0,5).map(function(x){return esc(x[0])+' '+pc(x[2]);}).join(", ")+'…). '+'Si la próxima vez no aparecen esas grandes subidas, ganará bastante menos. ':'')+
       'Por eso lo que cuenta de verdad es cómo le vaya a partir de ahora, con dinero ficticio, frente al S&amp;P 500.'+
       (P.variantes?'<div class="scroll" style="margin-top:10px"><table class="tabla-x tabla-bt"><thead><tr><th>Versión del bot (misma prueba de 10 años)</th><th>Acaba con</th>'+(P.variantes.filas[0].length>3?'<th>Al año</th>':'')+'<th>Peor caída</th></tr></thead><tbody>'+
         P.variantes.filas.map(function(v){return '<tr'+(v[0]===P.variantes.elegida?' class="fila-fiable"':'')+'><td>'+esc(v[0])+(v[0]===P.variantes.elegida?' <b class="small">← la que usa</b>':'')+'</td><td class="num">'+usd0(v[1])+'</td>'+(v.length>3?'<td class="num '+cls(v[3])+'">'+pc(v[3])+'</td>':'')+'<td class="num down">'+pc(v[2])+'</td></tr>';}).join("")+
         '<tr><td class="small muted" colspan="4">En la misma prueba: S&amp;P 500 '+usd0(f.spy)+(f.todas?' · todas sus empresas a partes iguales '+usd0(f.todas)+' ('+pc(am.todas)+' al año)':'')+'. '+
-        (P.variantes.elegida?'El bot usa la que más gana sin caer mucho más que el índice. Ojo: elegir la mejor de varias también tiene algo de suerte.':'Cuanto más se protege el bot contra la suerte y contra jugárselo todo a una carta, menos gana: señal de que lo que ganaba de más era sobre todo suerte.')+'</td></tr></tbody></table></div>':'');
+        (P.variantes.elegida?'El bot usa, de las que ganan al S&amp;P 500 en las dos mitades de la prueba (los primeros 4,5 años y los últimos), la que más gana por cada punto de caída. Ojo: elegir la mejor de varias también tiene algo de suerte.':'Cuanto más se protege el bot contra la suerte y contra jugárselo todo a una carta, menos gana: señal de que lo que ganaba de más era sobre todo suerte.')+'</td></tr></tbody></table></div>':'');
   }
 
   function enDirecto(){
