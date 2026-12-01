@@ -1,7 +1,8 @@
 name: Bot de inversión ficticia
 
-# Lo despierta cron-job.org cada hora con modo "auto": el bot decide qué toca según la hora de Nueva York
-# (antes de abrir: preparar · bolsa abierta: operar · después del cierre: repasar · sábado: resumen).
+# Lo despierta cron-job.org cada 15 minutos con modo "auto": el bot decide qué toca según la hora de Nueva York
+# (antes de abrir: preparar · bolsa abierta: operar cada hora y vigilar lo que tiene entre medias ·
+#  después del cierre: repasar · sábado: resumen). "reaprender" repite la prueba de 10 años y le pasa lo aprendido.
 # Los horarios de GitHub (schedule) no se usan porque llegaban con horas de retraso o no llegaban.
 on:
   workflow_dispatch:
@@ -9,7 +10,7 @@ on:
       modo:
         description: "Qué hacer"
         type: choice
-        options: [auto, operar, repasar, preparar, semanal, prueba]
+        options: [auto, operar, vigilar, repasar, preparar, semanal, prueba, reaprender]
         default: auto
       forzar:
         description: "Ejecutar aunque la bolsa esté cerrada (para probar)"
@@ -26,9 +27,23 @@ concurrency:
 jobs:
   bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar numpy
+        run: pip install --quiet numpy
+
+      - name: Recuperar la historia de las empresas (caché)
+        uses: actions/cache/restore@v4
+        with:
+          path: bot/cache
+          key: historia-${{ github.run_id }}
+          restore-keys: historia-
 
       - name: Elegir modo
         id: modo
@@ -41,9 +56,18 @@ jobs:
         run: |
           if [ "${{ steps.modo.outputs.modo }}" = "prueba" ]; then
             python3 bot/prueba.py
+          elif [ "${{ steps.modo.outputs.modo }}" = "reaprender" ]; then
+            python3 bot/prueba.py --reaprender
           else
             python3 bot/bot.py "${{ steps.modo.outputs.modo }}" ${{ inputs.forzar && '--forzar' || '' }}
           fi
+
+      - name: Guardar la historia de las empresas (caché)
+        if: hashFiles('bot/cache/.nuevo') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: bot/cache
+          key: historia-${{ github.run_id }}
 
       - name: Mantener despierta la base de datos de Supabase
         # El plan gratis pausa el proyecto si pasa una semana sin uso. Con esta consulta cada hora no se duerme.
@@ -58,6 +82,7 @@ jobs:
         run: |
           git config user.name "bot-inversion"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f bot/cache/.nuevo
           git add -A bot/
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git commit -m "Bot: ${{ steps.modo.outputs.modo }} $(date -u +'%Y-%m-%d %H:%M') UTC"

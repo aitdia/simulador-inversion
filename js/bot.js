@@ -12,7 +12,11 @@
   function cls(x){return x>0?"up":x<0?"down":"";}
   function fecha(f){var p=String(f).slice(0,10).split("-");return p[2]+"/"+p[1]+"/"+p[0];}
   function nombre(s){var e=(window.SIM&&window.SIM.DATA||[]).filter(function(d){return d.id===s;})[0];return e?e.name+' <span class="muted small">'+s+'</span>':s;}
-  function salida(sid){var m=/g(\d+)_p(\d+)_d(\d+)/.exec(sid||"");return m?"vende al +"+m[1]+" %, al −"+m[2]+" % o a los "+m[3]+" días":"";}
+  function n1(x){return (Math.round(x*1000)/10).toLocaleString("es-ES",{maximumFractionDigits:1});}
+  // Forma de vender: si la posición u operación guarda su objetivo y su límite, se usan; si no, se leen del nombre.
+  function salida(sid,o){var pl=o&&o.obj!=null?{g:o.obj,p:o.lim,d:o.dias_max}:partes(sid);
+    if(!pl)return "";var vol=/^vg/.test(sid||"");
+    return (vol&&!(o&&o.obj!=null))?"vende según lo que se mueve la acción ("+sid.replace(/vg([\d.]+)_vp([\d.]+)_d(\d+)/,"+$1 / −$2 veces su movimiento normal, o a los $3 días")+")":"vende al +"+n1(pl.g)+" %, al −"+n1(pl.p)+" % o a los "+pl.d+" días";}
   function precio(s){if(directo[s])return directo[s].c;var p=D.precios[s];return p?p.c:null;}
   function clave(){return window.INV&&window.INV.ajustes&&window.INV.ajustes.clave;}
 
@@ -84,7 +88,7 @@
     $("bt-pos").innerHTML=ks.map(function(s){
       var p=D.posiciones[s],c=precio(s),val=c===null?null:p.acciones*c,g=val===null?null:val-p.coste;
       return '<tr class="bt-clic" data-pos="'+esc(s)+'" tabindex="0" title="Ver en la gráfica"><td>'+nombre(s)+' <span class="bt-ver" aria-hidden="true">📈</span></td><td class="num">'+fecha(p.fecha)+'</td><td class="num">'+usd(p.precio)+'</td><td class="num">'+usd(c)+(directo[s]?' <span class="small up">●</span>':"")+'</td>'+
-        '<td class="num '+cls(g)+'">'+(g===null?"—":usd(g)+'<span class="d small">'+pc(g/p.coste)+'</span>')+'</td><td class="small">'+esc(NOMBRES[p.regla]||p.regla)+'<span class="d muted">'+salida(p.salida)+'</span></td></tr>';
+        '<td class="num '+cls(g)+'">'+(g===null?"—":usd(g)+'<span class="d small">'+pc(g/p.coste)+'</span>')+'</td><td class="small">'+esc(NOMBRES[p.regla]||p.regla)+'<span class="d muted">'+salida(p.salida,p)+'</span></td></tr>';
     }).join("");
   }
 
@@ -125,7 +129,7 @@
     if(HIST)return Promise.resolve(HIST);
     return fetch("bot/historial.json?v="+Date.now(),{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(h){HIST=h;return h;});
   }
-  function partes(sid){var m=/g(\d+)_p(\d+)_d(\d+)/.exec(sid||"");return m?{g:+m[1]/100,p:+m[2]/100,d:+m[3]}:null;}
+  function partes(sid,o){if(o&&o.obj!=null)return {g:o.obj,p:o.lim,d:o.dias_max};var m=/^g(\d+)_p(\d+)_d(\d+)/.exec(sid||"");return m?{g:+m[1]/100,p:+m[2]/100,d:+m[3]}:null;}
   // De una operación saca su compra y, si ya la vendió, su venta.
   function parDe(i){
     var o=D.operaciones[i],ci=-1;
@@ -135,7 +139,7 @@
     for(var k=ci+1;k<D.operaciones.length;k++){var x=D.operaciones[k];if(x.sym!==c.sym)continue;if(x.tipo==="venta"){v=x;}break;}
     var pos=D.posiciones[c.sym];
     var abierta=!v&&pos&&pos.fecha===c.fecha?pos:null;
-    return {sym:c.sym,fecha:c.fecha,hora:c.hora,precio:c.precio,regla:c.regla,salida:c.salida||(abierta&&abierta.salida),regimen:abierta?abierta.regimen:null,motivo:c.motivo,venta:v,abierta:abierta};
+    return {sym:c.sym,fecha:c.fecha,hora:c.hora,precio:c.precio,regla:c.regla,salida:c.salida||(abierta&&abierta.salida),regimen:abierta?abierta.regimen:null,motivo:c.motivo,venta:v,abierta:abierta,compra:c};
   }
   function parDePos(s){
     var p=D.posiciones[s];
@@ -153,7 +157,7 @@
   }
 
   function pintarExplicacion(t,serie){
-    var pl=partes(t.salida),obj=pl?t.precio*(1+pl.g):null,lim=pl?t.precio*(1-pl.p):null;
+    var pl=partes(t.salida,t.abierta||t.compra),obj=pl?t.precio*(1+pl.g):null,lim=pl?t.precio*(1-pl.p):null;
     var pts=serie.map(function(x){return {f:x[0],c:x[1]};});
     var ahora=t.abierta?precio(t.sym):null;
     // Si la compra o la venta fueron hoy, aún no está su cierre: se añade el precio al que operó.
@@ -192,7 +196,7 @@
         'Señal: <b>'+esc(r.nombre||NOMBRES[t.regla]||t.regla)+'</b>.'+(t.motivo?'<br><span class="small muted">'+esc(t.motivo)+'</span>':'')+'</div>'+
       (pl?'<div><span class="bt-tag n">2 · Plan de venta</span> Vender si llega a <b class="up">'+usd(obj)+'</b> ('+pc(pl.g)+'), si baja a <b class="down">'+usd(lim)+'</b> (−'+Math.round(pl.p*100)+' %) o, si no pasa ninguna de las dos, a los <b>'+pl.d+' días de bolsa</b>. Es la forma de vender que mejor le ha funcionado con esta señal.</div>':'')+
       (t.venta?'<div><span class="bt-tag v">3 · Venta</span> El '+fecha(t.venta.fecha)+' a '+usd(t.venta.precio)+'. '+esc(t.venta.motivo)+' Resultado: <b class="'+cls(t.venta.resultado)+'">'+usd(t.venta.resultado)+'</b> ('+pc(t.venta.resultado_pct/100)+'), ya con comisiones.'+
-          (pl&&(t.venta.precio<lim*0.99||t.venta.precio>obj*1.01)?'<br><span class="small muted">Vendió más allá de su '+(t.venta.precio<lim?'límite':'objetivo')+' porque solo mira el precio una vez cada hora: entre una vuelta y otra el precio siguió moviéndose.</span>':'')+'</div>'
+          (pl&&(t.venta.precio<lim*0.99||t.venta.precio>obj*1.01)?'<br><span class="small muted">Vendió más allá de su '+(t.venta.precio<lim?'límite':'objetivo')+' porque no mira el precio a cada segundo (antes, cada hora; ahora, cada 15 minutos): entre una vuelta y otra el precio siguió moviéndose.</span>':'')+'</div>'
         :(t.abierta?'<div><span class="bt-tag n">3 · Ahora</span> Sigue comprada. '+(ahora!==null?'Va a <b>'+usd(ahora)+'</b>: <b class="'+cls(ahora-t.precio)+'">'+pc(ahora/t.precio-1)+'</b> desde la compra.':'')+'</div>':''))+
       '</div>';
     html+='<div class="ex-graf">'+grafico+'</div>'+
@@ -236,13 +240,14 @@
       return '<tr><td>'+a.anio+(parcial?' <span class="muted small">(parcial)</span>':'')+'</td><td class="num '+cls(a.bot)+'">'+pc(a.bot)+'</td><td class="num '+cls(a.spy)+'">'+pc(a.spy)+'</td><td class="num '+cls(a.iguales)+'">'+pc(a.iguales)+'</td><td>'+(a.bot>a.spy?'<span class="up">Sí</span>':'<span class="down">No</span>')+'</td></tr>';
     }).join("")+'<tr><td colspan="5" class="small muted">Gana al S&amp;P 500 en '+ganados+' de '+P.anios.length+' años.</td></tr>';
     $("pr-ojo").innerHTML='<b>Ojo, este resultado es optimista.</b> '+
-      '1) Las empresas que vigila son las grandes de <i>hoy</i>: hace 10 años nadie sabía que lo serían, y las que se hundieron por el camino no están en la lista. '+
+      '1) Las empresas que vigila son las del S&amp;P 500 de <i>hoy</i>: hace 10 años nadie sabía que lo serían, y las que se hundieron por el camino no están en la lista. Por eso la comparación justa es con «todas sus empresas a partes iguales», que tiene la misma ventaja. '+
       '2) «Tus empresas» las has elegido sabiendo cómo les ha ido (Nvidia, AMD…), así que esa línea parece mejor de lo que habría sido de verdad. '+
       '3) Hay mucha suerte: detalles mínimos del bot cambian mucho el resultado de los 10 años. '+
       'Por eso lo que cuenta de verdad es cómo le vaya a partir de ahora, con dinero ficticio, frente al S&amp;P 500.'+
-      (P.variantes?'<div class="scroll" style="margin-top:10px"><table class="tabla-x tabla-bt"><thead><tr><th>Versión del bot (misma prueba de 10 años)</th><th>Acaba con</th><th>Peor caída</th></tr></thead><tbody>'+
-        P.variantes.filas.map(function(v){return '<tr><td>'+esc(v[0])+'</td><td class="num">'+usd0(v[1])+'</td><td class="num down">'+pc(v[2])+'</td></tr>';}).join("")+
-        '<tr><td class="small muted" colspan="3">S&amp;P 500 en la misma prueba: '+usd0(f.spy)+'. Cuanto más se protege el bot contra la suerte y contra jugárselo todo a una carta, menos gana: señal de que lo que ganaba de más era sobre todo suerte.</td></tr></tbody></table></div>':'');
+      (P.variantes?'<div class="scroll" style="margin-top:10px"><table class="tabla-x tabla-bt"><thead><tr><th>Versión del bot (misma prueba de 10 años)</th><th>Acaba con</th>'+(P.variantes.filas[0].length>3?'<th>Al año</th>':'')+'<th>Peor caída</th></tr></thead><tbody>'+
+        P.variantes.filas.map(function(v){return '<tr'+(v[0]===P.variantes.elegida?' class="fila-fiable"':'')+'><td>'+esc(v[0])+(v[0]===P.variantes.elegida?' <b class="small">← la que usa</b>':'')+'</td><td class="num">'+usd0(v[1])+'</td>'+(v.length>3?'<td class="num '+cls(v[3])+'">'+pc(v[3])+'</td>':'')+'<td class="num down">'+pc(v[2])+'</td></tr>';}).join("")+
+        '<tr><td class="small muted" colspan="4">En la misma prueba: S&amp;P 500 '+usd0(f.spy)+(f.todas?' · todas sus empresas a partes iguales '+usd0(f.todas)+' ('+pc(am.todas)+' al año)':'')+'. '+
+        (P.variantes.elegida?'El bot usa la que más gana sin caer mucho más que el índice. Ojo: elegir la mejor de varias también tiene algo de suerte.':'Cuanto más se protege el bot contra la suerte y contra jugárselo todo a una carta, menos gana: señal de que lo que ganaba de más era sobre todo suerte.')+'</td></tr></tbody></table></div>':'');
   }
 
   function enDirecto(){
