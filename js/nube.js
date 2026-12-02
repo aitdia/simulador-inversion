@@ -12,7 +12,7 @@
   var META="nube-meta";
   var listo=!!(CONFIG.url&&CONFIG.clave);
   var sb=null,usuario=null,estado="",temp=null,aplicando=false,subiendo=false,ultimaBajada=0;
-  var oyentes=[];
+  var oyentes=[],ultimaCopia=null;
 
   var raw={get:Storage.prototype.getItem,set:Storage.prototype.setItem,del:Storage.prototype.removeItem};
   function leerMeta(){try{return JSON.parse(raw.get.call(localStorage,META)||"{}")||{};}catch(e){return {};}}
@@ -32,6 +32,7 @@
     if(usuario){clearTimeout(temp);temp=setTimeout(subir,1500);ponerEstado("sube");}
   }
 
+  function cuenta(d){try{var o=JSON.parse((d||{})["simulador-compras"]||"[]");return Array.isArray(o)?o.length:0;}catch(e){return 0;}}
   function local(){var d={};CLAVES.forEach(function(k){var v=raw.get.call(localStorage,k);if(v!==null)d[k]=v;});return d;}
   // ¿Hay algo apuntado a mano (operaciones, seguimiento, repartos)?
   function hayDatos(d){
@@ -110,15 +111,24 @@
 
   // ---------- Subir y bajar ----------
   // Antes de subir mira si otro dispositivo ha subido algo mientras tanto: si es así, primero junta.
+  function sinCopia(d){var x={};CLAVES.forEach(function(k){if(d&&d[k]!=null)x[k]=d[k];});return x;}
   function subir(){
     if(!usuario||subiendo)return Promise.resolve();
     subiendo=true;
     var t=CONFIG.tabla,m0=leerMeta();
-    return sb.from(t).select("actualizado").eq("user_id",usuario.id).maybeSingle().then(function(r){
+    return sb.from(t).select("datos,actualizado").eq("user_id",usuario.id).maybeSingle().then(function(r){
       if(r.error)throw r.error;
       if(r.data&&m0.version&&r.data.actualizado!==m0.version){subiendo=false;return bajar(true);}
-      var ahora=new Date().toISOString(),enviado=local();
-      return sb.from(t).upsert({user_id:usuario.id,datos:enviado,actualizado:ahora}).select("actualizado").single().then(function(r2){
+      var enviado=local(),remoto=r.data&&r.data.datos||{};
+      // Seguridad: si en la cuenta hay operaciones y aquí no, y este dispositivo nunca las tuvo, no se pisa la cuenta.
+      if(cuenta(remoto)>0&&cuenta(enviado)===0&&!(m0.base&&cuenta(m0.base)>0)){
+        subiendo=false;ponerEstado("ok");return usarNube(sinCopia(remoto),r.data.actualizado);
+      }
+      // Copia de la última versión con operaciones, por si hiciera falta volver atrás.
+      var copia=cuenta(remoto)>0?{fecha:r.data.actualizado,datos:sinCopia(remoto)}:remoto.__copia||null;
+      var fila=Object.assign({},enviado);if(copia)fila.__copia=copia;
+      var ahora=new Date().toISOString();
+      return sb.from(t).upsert({user_id:usuario.id,datos:fila,actualizado:ahora}).select("actualizado").single().then(function(r2){
         if(r2.error)throw r2.error;
         var m=leerMeta();m.version=r2.data.actualizado;m.sucio=!iguales(enviado,local());m.subido=Date.now();m.base=enviado;guardarMeta(m);
         ponerEstado(m.sucio?"sube":"ok");subiendo=false;
@@ -133,8 +143,9 @@
     return sb.from(CONFIG.tabla).select("datos,actualizado").eq("user_id",usuario.id).maybeSingle().then(function(r){
       if(r.error)throw r.error;
       var m=leerMeta(),aqui=local();
-      if(!r.data){return subir();}                                   // primera vez: sube lo de este dispositivo
-      var nube=r.data.datos||{};
+      if(!r.data){return hayDatos(aqui)?subir():ponerEstado("ok");}   // primera vez: sube lo de este dispositivo (si hay algo)
+      var nube=sinCopia(r.data.datos||{});
+      ultimaCopia=(r.data.datos||{}).__copia||null;
       if(r.data.actualizado===m.version){return m.sucio?subir():ponerEstado("ok");}
       if(iguales(nube,aqui)){m.version=r.data.actualizado;m.sucio=false;m.base=nube;guardarMeta(m);return ponerEstado("ok");}
       if(!m.base&&hayDatos(aqui)){                                    // primera vez en este dispositivo y ya tenía datos suyos
@@ -240,14 +251,13 @@
       sb.auth.updateUser({password:p}).then(function(r){$("cu-msg").textContent=r.error?traducir(r.error.message):"Contraseña cambiada.";});
     });
   }
-  function cuenta(d){try{var o=JSON.parse(d["simulador-compras"]||"[]");return Array.isArray(o)?o.length:0;}catch(e){return 0;}}
   function panel(){
     var m=leerMeta();
     pintar('<p><b>'+esc(nombre()||"Tu cuenta")+'</b><br><span class="small muted">'+esc(usuario.email)+'</span></p>'+
       '<p class="small">'+(estado==="error"?'<span class="down">No se ha podido sincronizar la última vez.</span>':estado==="sube"?"Guardando en tu cuenta…":"Todo sincronizado"+(m.subido?" (última subida: "+new Date(m.subido).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+")":"")+".")+'</p>'+
       '<p class="small" id="cu-cmp">Comprobando lo que hay en tu cuenta…</p>'+
       '<p class="small muted">Lo que apuntas aquí se guarda solo en tu cuenta y aparece en tus otros dispositivos al abrir la web. Se sincronizan tus operaciones, precios, repartos, la lista de seguimiento y la clave de Finnhub. El tema claro u oscuro es de cada dispositivo.</p>'+
-      '<div class="acciones"><button type="button" class="btn sec" data-x="sync">Sincronizar ahora</button><button type="button" class="btn sec" data-x="traer" hidden>Traer lo de mi cuenta</button>'+
+      '<div class="acciones"><button type="button" class="btn sec" data-x="sync">Sincronizar ahora</button><button type="button" class="btn sec" data-x="traer" hidden>Traer lo de mi cuenta</button><button type="button" class="btn sec" data-x="copia" hidden></button>'+
       (raw.get.call(localStorage,"nube-copia-anterior")?'<button type="button" class="btn sec" data-x="deshacer">Volver a lo que había antes aquí</button>':'')+
       '<button type="button" class="btn sec" data-x="salir">Cerrar sesión</button></div>'+
       '<p class="small muted">Al cerrar sesión tus datos se quedan en este navegador, pero dejan de sincronizarse.</p>');
@@ -256,15 +266,22 @@
       var e=$("cu-cmp");if(!e)return;
       if(r.error){e.textContent="No he podido leer tu cuenta: "+r.error.message;return;}
       if(!r.data){e.textContent="En tu cuenta todavía no hay nada guardado. En este dispositivo: "+cuenta(local())+" operaciones.";return;}
-      nubeDatos=r.data;
-      e.innerHTML="En tu cuenta: <b>"+cuenta(r.data.datos||{})+" operaciones</b> (guardado el "+new Date(r.data.actualizado).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+"). En este dispositivo: <b>"+cuenta(local())+"</b>.";
-      var b=cuerpo().querySelector('[data-x="traer"]');if(b&&!iguales(r.data.datos||{},local()))b.hidden=false;
+      nubeDatos={datos:sinCopia(r.data.datos||{}),actualizado:r.data.actualizado,copia:(r.data.datos||{}).__copia};
+      var cp=nubeDatos.copia;
+      if(cp&&cuenta(cp.datos)>0){var bc=cuerpo().querySelector('[data-x="copia"]');if(bc){bc.hidden=false;bc.textContent="Recuperar la copia del "+new Date(cp.fecha).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" ("+cuenta(cp.datos)+" operaciones)";}}
+      e.innerHTML="En tu cuenta: <b>"+cuenta(nubeDatos.datos)+" operaciones</b> (guardado el "+new Date(r.data.actualizado).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+"). En este dispositivo: <b>"+cuenta(local())+"</b>.";
+      var b=cuerpo().querySelector('[data-x="traer"]');if(b&&!iguales(nubeDatos.datos,local()))b.hidden=false;
     });
     cuerpo().onclick=function(e){
       var b=e.target.closest("[data-x]");if(!b)return;
       var x=b.dataset.x;
       if(x==="sync"){b.disabled=true;var mm=leerMeta();(mm.sucio?subir():bajar(true)).then(function(){panel();});}
-      else if(x==="traer"&&nubeDatos){usarNube(nubeDatos.datos||{},nubeDatos.actualizado);}
+      else if(x==="traer"&&nubeDatos){usarNube(nubeDatos.datos,nubeDatos.actualizado);}
+      else if(x==="copia"&&nubeDatos&&nubeDatos.copia){
+        if(!confirm("¿Recuperar la copia del "+new Date(nubeDatos.copia.fecha).toLocaleString("es-ES")+" con "+cuenta(nubeDatos.copia.datos)+" operaciones? Se pondrá en este dispositivo y en tu cuenta."))return;
+        aplicar(nubeDatos.copia.datos);var m3=leerMeta();m3.sucio=true;m3.version=nubeDatos.actualizado;m3.base=nubeDatos.copia.datos;guardarMeta(m3);
+        subir().then(function(){location.reload();});
+      }
       else if(x==="deshacer"){
         try{var c=JSON.parse(raw.get.call(localStorage,"nube-copia-anterior"));
           if(!confirm("¿Volver en este dispositivo a lo que había el "+new Date(c.fecha).toLocaleString("es-ES")+" ("+cuenta(c.datos)+" operaciones)? Después se subirá a tu cuenta."))return;
