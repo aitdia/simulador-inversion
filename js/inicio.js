@@ -46,7 +46,7 @@
   function simDe(p){var d=window.SIM&&window.SIM.porId(p.emp);return d?String(d.sym).split(":")[1]:null;}
   // Pide los precios del día y, de paso, actualiza los de Mis inversiones (como el botón Actualizar precios).
   function cargarPrecios(forzar){
-    if(!C.clave()||cargando)return;
+    if(cargando)return;
     if(!forzar&&Date.now()-ultimaCarga<120000)return;
     cargando=true;ultimaCarga=Date.now();$("in-msg").textContent="Actualizando precios…";
     var syms={};
@@ -64,7 +64,9 @@
         else return;n++;
       });
       if(n)I.guardar();
-      $("in-msg").textContent="Precios de las "+new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})+" (Finnhub, pueden llevar unos minutos de retraso).";
+      var r0=Object.keys(cotiz).map(function(k){return cotiz[k];}).filter(function(q){return q.respaldo;})[0];
+      $("in-msg").textContent=r0?"Precios de hace "+(r0.minutos<1?"menos de un minuto":r0.minutos+" min")+" (copia que guarda el bot"+(C.clave()?", porque Finnhub no responde ahora":"")+")."
+        :"Precios de las "+new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})+" (Finnhub, pueden llevar unos minutos de retraso).";
     }).catch(function(){$("in-msg").textContent="No he podido cargar los precios ahora.";})
     .then(function(){cargando=false;pintar();window.SEG&&window.SEG.cargarPrecios();});
   }
@@ -114,7 +116,6 @@
   }
   function listaHoy(){
     var box=$("in-hoy"),ps=posiciones(),filas=[];
-    if(!C.clave()){box.innerHTML='<p class="small muted">Con tu clave de Finnhub aquí verás cuánto se mueven hoy tus empresas.</p>';return;}
     if(ps.length){
       ps.forEach(function(p){var s=simDe(p);var v=p.valor!==null?p.valor:cierre(p);filas.push({sym:s,nombre:p.nombre,q:s&&cotiz[s],vale:v===null?p.coste:v,tiene:true});});
     }else{

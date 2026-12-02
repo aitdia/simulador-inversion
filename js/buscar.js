@@ -145,9 +145,13 @@
       t=null;if(yo!==pedido)return;
       pintar(sym,{q:r[0],perfil:r[1],met:r[2]&&r[2].metric,serie:r[2]&&r[2].series,rec:r[3],res:r[4],cal:r[5],not:r[6],bot:r[7]});
       if(faltan>0&&clave())$("bs-msg").textContent="Cargando el resto…";
+      else if(faltan===0&&r[0]&&r[0].respaldo)
+        $("bs-msg").textContent="Precio de hace "+(r[0].minutos<1?"menos de un minuto":r[0].minutos+" min")+" (copia que guarda el bot)."+(clave()&&!r.slice(1,7).some(Boolean)?" Finnhub no responde ahora mismo, así que faltan los demás datos; en España pasa a veces durante los partidos de fútbol.":"");
       else if(faltan===0&&clave()&&!r.slice(0,7).some(Boolean))
         $("bs-msg").textContent="Finnhub no responde ahora mismo, así que solo salen el gráfico y los datos propios de la web. En España pasa a veces durante los partidos de fútbol (LaLiga bloquea parte de internet); prueba más tarde o con los datos del móvil.";
     }
+    // El precio: si Finnhub no lo da (sin clave o sin respuesta), el que guarda el bot.
+    if(window.COT)peticiones[0]=peticiones[0].then(function(q){return q&&q.c>0?q:window.COT.deRespaldo(sym);});
     peticiones.concat([cargarBot()]).forEach(function(p,i){
       p.then(function(x){r[i]=x;}).then(function(){faltan--;if(yo!==pedido)return;
         if(faltan===0){clearTimeout(t);repinta();}else if(!t)t=setTimeout(repinta,150);});

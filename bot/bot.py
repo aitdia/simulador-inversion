@@ -246,6 +246,19 @@ def guardar(d, mem=None):
         os.replace(tmp, F_MEMORIA)
 
 
+F_AHORA = os.path.join(AQUI, "web", "ahora.json")
+
+
+def guardar_precios_web(qs):
+    """Precios de ahora de todas las empresas, para que la web los use si Finnhub no responde."""
+    if not qs or "SPY" not in qs:
+        return
+    t = max(q.get("t") or 0 for q in qs.values())
+    _escribir(F_AHORA, {"t": t, "generado": ahora().isoformat(timespec="minutes"),
+                        "p": {s: [round(q["c"], 4), round(q.get("dp") or 0, 2), round(q.get("pc") or 0, 4)]
+                              for s, q in sorted(qs.items()) if q.get("c")}})
+
+
 def guardar_historial_web(d, H):
     """Precios de las empresas que tiene o ha operado hace poco, para las gráficas de la web."""
     syms = set(d["posiciones"]) | {o["sym"] for o in d["operaciones"][-300:]} | {"SPY"}
@@ -409,6 +422,7 @@ def operar(cfg, d, mem, H, forzar=False):
     for s in set(d["posiciones"]) | {"SPY"} | set((d.get("iguales") or {}).get("unidades", {})):
         if s in qs:
             d["precios"][s] = qs[s]
+    guardar_precios_web(qs)
     reg4 = regimen_de_hoy(H, qs, fecha, mem)
     reg = reg_para_decidir(mem, reg4)
     d["regimen"], d["regimen4"] = motor.base(reg4), reg4
@@ -490,17 +504,20 @@ def operar(cfg, d, mem, H, forzar=False):
 
 
 def vigilar(cfg, d, H, forzar=False):
-    """Solo lo que tiene: vende si ha llegado a su objetivo, a su límite o a sus días."""
+    """Mira lo que tiene y vende si ha llegado a su objetivo, a su límite o a sus días. De paso deja los precios
+    de todas las empresas para la web. Devuelve (nota o None si no ha vendido nada, si hay precios nuevos)."""
     t = ahora()
-    if not d["posiciones"] or (not forzar and not bolsa_abierta_por_hora(t)):
-        return None
-    qs = precios(list(d["posiciones"]) + ["SPY"], H)
+    if not forzar and not bolsa_abierta_por_hora(t):
+        return None, False
+    qs = precios(universo(cfg) + ["^VIX"], H)
     if not qs.get("SPY") or (not forzar and not mock() and t.timestamp() - qs["SPY"]["t"] > 30 * 60):
-        return None
-    for s, q in qs.items():
-        d["precios"][s] = q
-    notas = vender(cfg, d, H, qs, t.strftime("%Y-%m-%d"), t.strftime("%H:%M"))
-    return ("Vigilando lo que tiene: " + ", ".join(notas) + ".") if notas else None
+        return None, False
+    guardar_precios_web(qs)
+    for s in set(d["posiciones"]) | {"SPY"}:
+        if s in qs:
+            d["precios"][s] = qs[s]
+    notas = vender(cfg, d, H, qs, t.strftime("%Y-%m-%d"), t.strftime("%H:%M")) if d["posiciones"] else []
+    return (("Vigilando lo que tiene: " + ", ".join(notas) + ".") if notas else None), True
 
 
 def repasar(cfg, d, mem, H, forzar=False):
@@ -531,6 +548,7 @@ def repasar(cfg, d, mem, H, forzar=False):
     dia_nuevo = mem.get("ultimo_dia", "") < fecha
     if dia_nuevo:
         motor.olvidar(mem["est"], mem.setdefault("rec", {}))   # cada día de bolsa, lo aprendido pesa un poco menos
+    guardar_precios_web(qs)
     for s in d["precios"]:
         if s in qs:
             d["precios"][s] = qs[s]
@@ -695,8 +713,8 @@ def main():
     if modo == "operar":
         nota, _ = operar(cfg, d, mem, H, forzar)
     elif modo == "vigilar":
-        nota = vigilar(cfg, d, H, forzar)
-        if nota is None:                   # nada vendido: no se guarda nada (así no se llena el repositorio)
+        nota, _ = vigilar(cfg, d, H, forzar)
+        if nota is None:                   # nada vendido: solo se guardan los precios para la web
             print("[vigilar] Nada que vender.")
             if migrado:
                 guardar(d, mem)

@@ -10,7 +10,9 @@
   function siguiente(){
     while(activas<MAX&&cola.length){
       var t=cola.shift();activas++;
-      fetch(API+t.ruta+(t.ruta.indexOf("?")>-1?"&":"?")+"token="+encodeURIComponent(clave()))
+      var ctl=window.AbortController?new AbortController():null;
+      if(ctl)setTimeout(function(c){return function(){c.abort();};}(ctl),8000);   // si Finnhub no contesta en 8 s, se deja
+      fetch(API+t.ruta+(t.ruta.indexOf("?")>-1?"&":"?")+"token="+encodeURIComponent(clave()),ctl?{signal:ctl.signal}:{})
         .then(function(r){
           if(r.status===429)throw new Error("límite");
           if(r.status===401||r.status===403)throw new Error("sin acceso");
@@ -32,6 +34,22 @@
   function suave(p){return p.then(function(x){return x;},function(){return null;});}
   function iso(d){return d.toISOString().slice(0,10);}
 
+  // Precios de respaldo: los guarda el bot (desde GitHub, cada 15 min con la bolsa abierta) en bot/web/ahora.json.
+  // Se usan si no hay clave de Finnhub o si Finnhub no responde (por ejemplo, con los bloqueos del fútbol).
+  var resp=null,respT=0,finnhubMal=0;
+  function respaldo(){
+    if(resp&&Date.now()-respT<120000)return resp;
+    respT=Date.now();
+    resp=fetch("bot/web/ahora.json?v="+Math.floor(Date.now()/60000),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});
+    return resp;
+  }
+  function deRespaldo(sym){
+    return respaldo().then(function(j){
+      var x=j&&j.p&&j.p[sym];if(!x)return null;
+      return {c:x[0],dp:x[1],pc:x[2],d:x[0]-x[2],t:j.t,respaldo:true,minutos:Math.max(0,Math.round((Date.now()/1000-j.t)/60))};
+    });
+  }
+
   // Símbolo de bolsa de una empresa de la web (por su id) o el propio texto.
   function simbolo(id){
     var e=(window.EMPRESAS||[]).filter(function(x){return x.id===id;})[0];
@@ -40,7 +58,14 @@
 
   window.COT={
     clave:clave,fh:fh,suave:suave,simbolo:simbolo,
-    precio:function(sym){return suave(fh("quote?symbol="+encodeURIComponent(sym),60)).then(function(q){return q&&q.c>0?q:null;});},
+    // Precio de ahora: de Finnhub y, si no hay clave o no responde, del respaldo del bot.
+    precio:function(sym){
+      if(!clave()||finnhubMal>=3)return deRespaldo(sym);
+      return fh("quote?symbol="+encodeURIComponent(sym),60).then(function(q){finnhubMal=0;return q&&q.c>0?q:deRespaldo(sym);},
+        function(e){if(String(e&&e.message)!=="límite")finnhubMal++;return deRespaldo(sym);});
+    },
+    deRespaldo:deRespaldo,
+    finnhubFalla:function(){return finnhubMal>=3;},
     perfil:function(sym){return suave(fh("stock/profile2?symbol="+encodeURIComponent(sym),86400));},
     numeros:function(sym){return suave(fh("stock/metric?metric=all&symbol="+encodeURIComponent(sym),3600));},
     analistas:function(sym){return suave(fh("stock/recommendation?symbol="+encodeURIComponent(sym),3600));},
