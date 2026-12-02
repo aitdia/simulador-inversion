@@ -10,7 +10,9 @@
   function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
   function fh(ruta){
     var k=clave();if(!k)return Promise.reject(new Error("sin clave"));
-    return fetch(API+ruta+(ruta.indexOf("?")>-1?"&":"?")+"token="+encodeURIComponent(k)).then(function(r){
+    // Si Finnhub tarda más de 10 s (pasa a veces, por ejemplo con los bloqueos de LaLiga), se deja ese dato y se sigue.
+    var ctl=window.AbortController?new AbortController():null;if(ctl)setTimeout(function(){ctl.abort();},10000);
+    return fetch(API+ruta+(ruta.indexOf("?")>-1?"&":"?")+"token="+encodeURIComponent(k),ctl?{signal:ctl.signal}:{}).then(function(r){
       if(r.status===429)throw new Error("límite");if(r.status===401||r.status===403)throw new Error("sin acceso");
       if(!r.ok)throw new Error("http "+r.status);return r.json();});
   }
@@ -137,9 +139,18 @@
       suave(fh("calendar/earnings?from="+iso(hoy)+"&to="+iso(despues)+"&symbol="+encodeURIComponent(sym))),
       suave(fh("company-news?symbol="+encodeURIComponent(sym)+"&from="+iso(hace)+"&to="+iso(hoy)))
     ]:[null,null,null,null,null,null,null].map(function(){return Promise.resolve(null);});
-    Promise.all(peticiones.concat([cargarBot()])).then(function(r){
-      if(yo!==pedido)return;
+    // Se va pintando según llega cada dato, sin esperar al más lento.
+    var r=[],faltan=8,t=null;
+    function repinta(){
+      t=null;if(yo!==pedido)return;
       pintar(sym,{q:r[0],perfil:r[1],met:r[2]&&r[2].metric,serie:r[2]&&r[2].series,rec:r[3],res:r[4],cal:r[5],not:r[6],bot:r[7]});
+      if(faltan>0&&clave())$("bs-msg").textContent="Cargando el resto…";
+      else if(faltan===0&&clave()&&!r.slice(0,7).some(Boolean))
+        $("bs-msg").textContent="Finnhub no responde ahora mismo, así que solo salen el gráfico y los datos propios de la web. En España pasa a veces durante los partidos de fútbol (LaLiga bloquea parte de internet); prueba más tarde o con los datos del móvil.";
+    }
+    peticiones.concat([cargarBot()]).forEach(function(p,i){
+      p.then(function(x){r[i]=x;}).then(function(){faltan--;if(yo!==pedido)return;
+        if(faltan===0){clearTimeout(t);repinta();}else if(!t)t=setTimeout(repinta,150);});
     });
   }
 
