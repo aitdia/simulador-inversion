@@ -7,18 +7,21 @@
   var $=function(id){return document.getElementById(id);};
   var anterior=null;
   function mostrar(){
-    var v=location.hash.replace("#","");
-    if(VISTAS.indexOf(v)===-1)v="inicio";
+    var v=location.hash.replace("#",""),marca=v;
+    if(v==="bot-ia")v="bot";                       // el Bot IA usa la misma vista que el bot de reglas
+    if(VISTAS.indexOf(v)===-1)v=marca="inicio";
     VISTAS.forEach(function(n){
       $("v-"+n).hidden=(n!==v);
       [].forEach.call(document.querySelectorAll('.tabs a[href="#'+n+'"], .abajo a[href="#'+n+'"], .hoja-lista a[href="#'+n+'"]'),function(a){
-        if(n===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
+        if(n===marca||(n==="bot"&&marca==="bot-ia"&&a.closest(".abajo")))a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
       });
     });
+    [].forEach.call(document.querySelectorAll('.tabs a[href="#bot-ia"], .hoja-lista a[href="#bot-ia"]'),function(a){
+      if(marca==="bot-ia")a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
     var mas=$("mas-btn");if(ABAJO.indexOf(v)===-1)mas.setAttribute("aria-current","page");else mas.removeAttribute("aria-current");
     var dlg=$("mas-dlg");if(dlg.open)dlg.close();
-    if(anterior!==null&&anterior!==v)window.scrollTo(0,0);
-    anterior=v;
+    if(anterior!==null&&anterior!==marca)window.scrollTo(0,0);
+    anterior=marca;
     var tab=document.querySelector('.tabs a[aria-current="page"]');
     if(tab&&tab.scrollIntoView&&window.innerWidth>700)try{tab.scrollIntoView({block:"nearest",inline:"nearest"});}catch(e){}
     window.dispatchEvent(new Event("resize"));

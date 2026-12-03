@@ -3,7 +3,8 @@
 (function(){
   "use strict";
   var $=function(id){return document.getElementById(id);};
-  var D=null,P=null,directo={},cargado=false;
+  var D=null,P=null,OTRO=null,directo={},cargado=null;
+  function esIA(){return location.hash==="#bot-ia";}
   var NOMBRES={};
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
   function usd(x){return x===null||x===undefined||isNaN(x)?"—":x.toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"})+" $";}
@@ -14,7 +15,9 @@
   function nombre(s){var e=(window.SIM&&window.SIM.DATA||[]).filter(function(d){return d.id===s;})[0];return e?e.name+' <span class="muted small">'+s+'</span>':s;}
   function n1(x){return (Math.round(x*1000)/10).toLocaleString("es-ES",{maximumFractionDigits:1});}
   // Forma de vender: si la posición u operación guarda su objetivo y su límite, se usan; si no, se leen del nombre.
-  function salida(sid,o){var pl=o&&o.obj!=null?{g:o.obj,p:o.lim,d:o.dias_max}:partes(sid);
+  function salida(sid,o){
+    if(o&&o.regla==="modelo_ia")return (o.esperado!=null?"esperaba ganar al S&P 500 un "+pc(o.esperado)+" · ":"")+"vende si cae un "+n1(o.lim)+" % o, a los "+(o.dias_max||20)+" días, si el modelo ya no la ve clara";
+    var pl=o&&o.obj!=null?{g:o.obj,p:o.lim,d:o.dias_max}:partes(sid);
     if(!pl)return "";
     if(D&&D.modelo&&D.modelo.trail&&o&&o.obj!=null)return (o.sigue?"ya pasó su objetivo: ":"")+"al +"+n1(pl.g)+" % deja correr la ganancia y vende si cae un "+n1(pl.p)+" % desde su máximo; si no, vende al −"+n1(pl.p)+" % o a los "+pl.d+" días";var vol=/^vg/.test(sid||"");
     return (vol&&!(o&&o.obj!=null))?"vende según lo que se mueve la acción ("+sid.replace(/vg([\d.]+)_vp([\d.]+)_d(\d+)/,"+$1 / −$2 veces su movimiento normal, o a los $3 días")+")":"vende al +"+n1(pl.g)+" %, al −"+n1(pl.p)+" % o a los "+pl.d+" días";}
@@ -25,13 +28,17 @@
     var e=$("bt-estado");e.textContent="Cargando…";
     var t=Date.now();
     Promise.all([
-      fetch("bot/datos.json?v="+t,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}),
-      fetch("bot/prueba.json?v="+t,{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
-    ]).then(function(x){D=x[0];P=x[1];
+      fetch((esIA()?"bot/datos_ia.json":"bot/datos.json")+"?v="+t,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}),
+      fetch("bot/prueba.json?v="+t,{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}),
+      fetch((esIA()?"bot/datos.json":"bot/datos_ia.json")+"?v="+t,{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
+    ]).then(function(x){D=x[0];P=x[1];OTRO=x[2];
       Object.keys(D.resumen_reglas||{}).forEach(function(k){NOMBRES[k]=D.resumen_reglas[k].nombre;});
-      pintar();prueba();if(clave()&&!Object.keys(directo).length)enDirecto();})
+      if(OTRO)Object.keys(OTRO.resumen_reglas||{}).forEach(function(k){NOMBRES[k]=OTRO.resumen_reglas[k].nombre;});
+      NOMBRES.modelo_ia="Modelo de IA";
+      cabecera();pintar();if(!esIA())prueba();duelo();if(clave()&&!Object.keys(directo).length)enDirecto();})
     .catch(function(){
-      D=null;
+      D=null;cabecera();
+      if(esIA()){e.innerHTML="El Bot IA empieza a operar en la próxima vuelta con la bolsa abierta. Vuelve en un rato.";return;}
       e.innerHTML=location.protocol==="file:"?"El bot solo se puede ver en la web publicada (aitor-soler.github.io/simulador-inversion), no abriendo el archivo en el PC.":"No se han podido cargar los datos del bot. Prueba con Actualizar.";
     });
   }
@@ -44,6 +51,27 @@
   }
   function fiables(reg){var r=D.resumen_reglas||{};return Object.keys(r).filter(function(k){return r[k][reg]&&r[k][reg].fiable;});}
 
+  // Cambia los textos y secciones entre el bot de reglas y el Bot IA
+  function cabecera(){
+    var ia=esIA();
+    $("bt-titulo").textContent=ia?"Bot IA: elige con inteligencia artificial":"Tu bot de inversión ficticia (reglas)";
+    $("bt-intro-ia").hidden=!ia;$("bt-intro-reglas").hidden=ia;
+    [].forEach.call(document.querySelectorAll("#v-bot .solo-reglas"),function(x){x.hidden=ia;});
+    $("bt-tab-ia").setAttribute("aria-selected",ia);$("bt-tab-reglas").setAttribute("aria-selected",!ia);
+  }
+  // Los dos bots frente a frente desde que empezó el Bot IA (mismo dinero, mismos días)
+  function duelo(){
+    var box=$("bt-duelo"),R=esIA()?OTRO:D,I=esIA()?D:OTRO;
+    if(!R||!I||!I.curva||!I.curva.length){box.hidden=!esIA()&&!!I;if(!box.hidden)box.innerHTML='<b>Duelo:</b> el Bot IA empieza a operar con la bolsa abierta; desde ese día verás aquí a los dos frente a frente.';return;}
+    var f0=I.comparar_desde?I.comparar_desde.fecha:I.curva[0][0];
+    var r0=R.curva.filter(function(c){return c[0]<=f0;}).slice(-1)[0]||R.curva[0],r1=R.curva[R.curva.length-1];
+    var i0=I.comparar_desde?I.comparar_desde.valor:I.curva[0][1],i1=I.curva[I.curva.length-1];
+    var vr=r1[1]/r0[1]-1,vi=i1[1]/i0-1,vs=i1[2]/(I.comparar_desde?I.comparar_desde.valor:I.curva[0][2])-1;
+    var gana=Math.abs(vr-vi)<0.0005?"van empatados":(vr>vi?"gana el de <b>reglas</b>":"gana el <b>Bot IA</b>");
+    box.hidden=false;
+    box.innerHTML='<b>Duelo desde el '+fecha(f0)+':</b> Bot de reglas <b class="'+cls(vr)+'">'+pc(vr)+'</b> · Bot IA <b class="'+cls(vi)+'">'+pc(vi)+'</b> · S&amp;P 500 <b class="'+cls(vs)+'">'+pc(vs)+'</b> → '+gana+
+      ' (al cierre del '+fecha(i1[0])+'). Hace falta esperar meses para saber cuál es mejor de verdad.';
+  }
   function pintar(){
     $("bt-capital").textContent=usd0(D.capital);
     var u=D.ultima,est=$("bt-estado");
@@ -60,7 +88,9 @@
       '<div class="fact"><span>El bot tiene</span><b class="'+cls(v.bot-b0)+'">'+usd(v.bot)+'</b><span>'+g(v.bot)+' desde el '+f0+' · '+pc(v.bot/cap-1)+' desde que empezó con '+usd0(cap)+'</span></div>'+
       '<div class="fact"><span>Con el S&amp;P 500 tendría</span><b class="'+cls((v.spy||b0)-b0)+'">'+usd(v.spy)+'</b><span>'+(v.spy?g(v.spy)+" desde el "+f0+" · el bot va "+(v.bot>=v.spy?"<span class=\"fuerte up\">por delante</span>":"<span class=\"fuerte down\">por detrás</span>"):"")+'</span></div>'+
       '<div class="fact"><span>Con tus empresas a partes iguales</span><b class="'+cls((v.ig||b0)-b0)+'">'+usd(v.ig)+'</b><span>'+(v.ig?g(v.ig)+" desde el "+f0:"")+'</span></div>'+
-      '<div class="fact"><span>Ahora mismo</span><b>'+n+(n===1?" empresa":" empresas")+'</b><span>de '+(D.modelo&&D.modelo.npos||10)+' huecos · '+usd(D.efectivo)+' sin invertir · mercado <span class="fuerte">'+reg+'</span>'+(D.amplitud!=null?' ('+Math.round(D.amplitud*100)+' % de empresas en buena tendencia)':'')+' · '+nf+(nf===1?" regla fiable":" reglas fiables")+'</span></div>'+
+      '<div class="fact"><span>Ahora mismo</span><b>'+n+(n===1?" empresa":" empresas")+'</b><span>de '+(esIA()?10:(D.modelo&&D.modelo.npos||10))+' huecos · '+usd(D.efectivo)+' sin invertir'+
+        (esIA()?(D.modelo_info&&D.modelo_info.entrenado?' · modelo entrenado el '+fecha(D.modelo_info.entrenado)+' con '+Math.round(D.modelo_info.ejemplos/1000)+' mil ejemplos':''):
+        ' · mercado <span class="fuerte">'+reg+'</span>'+(D.amplitud!=null?' ('+Math.round(D.amplitud*100)+' % de empresas en buena tendencia)':'')+' · '+nf+(nf===1?" regla fiable":" reglas fiables"))+'</span></div>'+
       (cd?'<p class="small muted" style="grid-column:1/-1;margin:0">La comparación empieza el '+f0+' al cierre, cuando el bot ya había hecho sus primeras compras: los tres parten con el mismo dinero ('+usd(b0)+').</p>':'');
     grafico($("bt-grafico"),D.curva.slice(),true,b0);posiciones();reglas();operaciones();diario();
   }
@@ -270,6 +300,9 @@
 
   $("bt-recargar").addEventListener("click",function(){directo={};cargar();});
   $("bt-directo").addEventListener("click",function(){directo={};enDirecto();});
-  function siVisible(){if(location.hash==="#bot"&&!cargado){cargado=true;cargar();}}
+  function siVisible(){
+    var h=location.hash;if(h!=="#bot"&&h!=="#bot-ia")return;
+    if(cargado!==h){cargado=h;directo={};cargar();}
+  }
   window.addEventListener("hashchange",siVisible);siVisible();
 })();

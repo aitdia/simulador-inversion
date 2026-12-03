@@ -268,6 +268,12 @@ def guardar_precios_web(qs):
 def guardar_historial_web(d, H):
     """Precios de las empresas que tiene o ha operado hace poco, para las gráficas de la web."""
     syms = set(d["posiciones"]) | {o["sym"] for o in d["operaciones"][-300:]} | {"SPY"}
+    try:                                    # y las del Bot IA
+        with open(os.path.join(AQUI, "datos_ia.json"), encoding="utf-8") as f:
+            di = json.load(f)
+        syms |= set(di["posiciones"]) | {o["sym"] for o in di["operaciones"][-300:]}
+    except Exception:
+        pass
     _escribir(F_WEBHIST, {s: [[f, c] for f, c, _ in H[s][-200:]] for s in sorted(syms) if s in H})
 
 
@@ -357,7 +363,8 @@ def filas_de_hoy(H, qs, fecha, con_hoy_en_historia=False):
             c, v = [x[1] for x in h] + [q["c"]], [x[2] for x in h] + [0]
         f = motor.ultimo(motor.tabla(c[-MAX_HIST:], v[-MAX_HIST:]))
         dv = [a * b for a, b in zip(c[-21:-1], v[-21:-1]) if b]          # dinero movido al día (sin hoy)
-        f["liq"] = c[-1] >= LIQ_PRECIO and len(dv) >= 10 and sum(dv) / len(dv) >= LIQ_DINERO
+        f["dv20"] = sum(dv) / len(dv) if dv else motor.NAN
+        f["liq"] = c[-1] >= LIQ_PRECIO and len(dv) >= 10 and f["dv20"] >= LIQ_DINERO
         filas[s] = f
     # Comparación entre empresas (solo las que se pueden comprar): percentil de lo que han subido en 6 y 12 meses, y frente al S&P 500
     for k, dest in (("r126", "pc126"), ("r252", "pc252")):

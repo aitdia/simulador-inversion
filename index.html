@@ -29,6 +29,7 @@
     <a href="#buscar">Buscar</a>
     <a href="#compras">Mis inversiones</a>
     <a href="#bot">Bot</a>
+    <a href="#bot-ia">Bot IA</a>
     <a href="#simulador">Simulador</a>
     <a href="#mercado">Mercado</a>
     <a href="#cartera">Probar reparto</a>
@@ -48,6 +49,7 @@
 <dialog class="hoja" id="mas-dlg" aria-label="Más secciones">
   <div class="hoja-cab"><h2>Más</h2><button type="button" class="mini" id="mas-cerrar">Cerrar</button></div>
   <div class="hoja-lista">
+    <a href="#bot-ia"><b>Bot IA</b><span>El bot que elige con inteligencia artificial</span></a>
     <a href="#simulador"><b>Simulador</b><span>Cuánto podría valer lo que pongas</span></a>
     <a href="#mercado"><b>Mercado</b><span>Qué opinan los analistas</span></a>
     <a href="#cartera"><b>Probar reparto</b><span>Mezcla varias empresas</span></a>
@@ -480,8 +482,11 @@
 
 <div class="view" id="v-bot" hidden>
   <section class="panel">
-    <div class="cmp-head"><h2>Tu bot de inversión ficticia</h2><button type="button" class="mini" id="bt-recargar">Actualizar</button></div>
-    <p class="small muted">Opera solo, con <span id="bt-capital">5.000 $</span> de mentira, entre unas 1.500 empresas de EE. UU. (las del S&amp;P 500, 400 y 600: grandes, medianas y pequeñas, más las tuyas), sin tocar las de menos de 5 $ o que mueven poco dinero. Ha aprendido de 10 años de historia y sigue aprendiendo cada día: apunta cada señal que ve (caídas, subidas, fuerza a 3, 6 y 12 meses, saltos con mucho volumen como los de unos resultados…) y, cuando se sabe cómo acabó, mira si habría ganado <b>más que el S&amp;P 500</b> esos mismos días. Distingue si el mercado está sano o flojo <b>por dentro</b> (cuántas empresas van bien, no solo el índice) y la tendencia larga de cada empresa. Solo compra con lo que le ha funcionado <b>a largo plazo y también últimamente</b>, tiene hasta 20 empresas a la vez (como mucho 5 por regla y 5 del mismo sector), <b>deja correr las ganancias</b> (al llegar a su objetivo no vende: sigue mientras suba y vende cuando cae desde su máximo) y no compra justo antes de que una empresa presente resultados. Busca compras cada hora y vigila lo que tiene cada 15 minutos.</p>
+    <div class="bt-elige" role="tablist" aria-label="Qué bot ver"><a href="#bot" role="tab" id="bt-tab-reglas">Bot de reglas</a><a href="#bot-ia" role="tab" id="bt-tab-ia">Bot IA</a></div>
+    <div class="cmp-head"><h2 id="bt-titulo">Tu bot de inversión ficticia</h2><button type="button" class="mini" id="bt-recargar">Actualizar</button></div>
+    <p class="small muted" id="bt-intro-ia" hidden>Compite con el bot de reglas con sus propios <b>5.000 $</b> de mentira y las mismas ~1.500 empresas. En vez de reglas, usa un <b>modelo de inteligencia artificial</b> (un «gradient boosting»: cientos de árboles de decisión pequeños que se corrigen unos a otros) que ha aprendido de 10 años de historia a predecir cuánto ganará cada acción <b>más que el S&amp;P 500</b> en los 20 días de bolsa siguientes, mirando a la vez unas 26 pistas: fuerza a una semana, 1, 3, 6 y 12 meses, distancia a sus medias y máximos, RSI, volumen, lo que se mueve, su sector y cómo está el mercado entero. Cada hora puntúa todas las empresas y compra las que más espera (hasta 10, como mucho 3 del mismo sector, más dinero cuanto más confía y nada justo antes de resultados). Vende si cae 2,5 veces lo que suele moverse o, a los 20 días, si el modelo ya no la ve clara. Se vuelve a entrenar solo cada mes con los datos nuevos. En la prueba de 10 años ganaba más que el de reglas, pero con caídas mucho más fuertes.</p>
+    <div id="bt-duelo" class="bt-duelo small" hidden></div>
+    <p class="small muted" id="bt-intro-reglas">Opera solo, con <span id="bt-capital">5.000 $</span> de mentira, entre unas 1.500 empresas de EE. UU. (las del S&amp;P 500, 400 y 600: grandes, medianas y pequeñas, más las tuyas), sin tocar las de menos de 5 $ o que mueven poco dinero. Ha aprendido de 10 años de historia y sigue aprendiendo cada día: apunta cada señal que ve (caídas, subidas, fuerza a 3, 6 y 12 meses, saltos con mucho volumen como los de unos resultados…) y, cuando se sabe cómo acabó, mira si habría ganado <b>más que el S&amp;P 500</b> esos mismos días. Distingue si el mercado está sano o flojo <b>por dentro</b> (cuántas empresas van bien, no solo el índice) y la tendencia larga de cada empresa. Solo compra con lo que le ha funcionado <b>a largo plazo y también últimamente</b>, tiene hasta 20 empresas a la vez (como mucho 5 por regla y 5 del mismo sector), <b>deja correr las ganancias</b> (al llegar a su objetivo no vende: sigue mientras suba y vende cuando cae desde su máximo) y no compra justo antes de que una empresa presente resultados. Busca compras cada hora y vigila lo que tiene cada 15 minutos.</p>
     <div id="bt-estado" class="small"></div>
     <div class="facts" id="bt-facts"></div>
     <div id="bt-grafico" class="bt-graf" role="img"></div>
@@ -492,7 +497,7 @@
     <p class="small muted" id="bt-directo-msg"></p>
     <div class="scroll"><table class="tabla-x tabla-bt"><thead><tr><th>Empresa</th><th>Compró</th><th>A</th><th>Ahora</th><th>Gana o pierde</th><th>Por qué y cuándo venderá</th></tr></thead><tbody id="bt-pos"></tbody></table></div>
   </section>
-  <section class="panel">
+  <section class="panel solo-reglas">
     <h2>Lo que ha aprendido</h2>
     <p class="small muted">«Ventaja» es lo que de media ganó cada vez frente a haber tenido el S&amp;P 500 esos días, ya con comisiones y con la mejor de sus formas de vender. Una regla es fiable cuando tiene al menos 30 casos y gana al índice en su historia larga y también en el último año más o menos («últimamente»). Con el mercado <b id="bt-reg-txt"></b> ahora, solo usa las fiables de esa columna.</p>
     <div class="scroll"><table class="tabla-x tabla-bt tabla-reglas"><thead><tr><th>Regla</th><th>Mercado alcista</th><th>Mercado bajista</th><th>Cómo vende (ahora)</th><th>Operaciones de verdad</th></tr></thead><tbody id="bt-reglas"></tbody></table></div>
@@ -510,7 +515,7 @@
     <div class="bt-dlg-cab"><h2 id="bt-dlg-tit"></h2><button type="button" class="mini" id="bt-dlg-cerrar">Cerrar</button></div>
     <div id="bt-dlg-cuerpo"></div>
   </dialog>
-  <section class="panel" id="bt-prueba">
+  <section class="panel solo-reglas" id="bt-prueba">
     <h2>Prueba con 10 años de historia</h2>
     <p class="small muted" id="pr-intro"></p>
     <div class="facts" id="pr-facts"></div>

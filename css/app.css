@@ -193,3 +193,8 @@ button.seg-nom:hover b{color:var(--accent)}
 .cuenta-dlg .elegir button{text-align:left}
 #cu-cuerpo{display:flex;flex-direction:column;gap:12px}
 #cu-cuerpo .btn{width:auto}
+/* Bot: elegir entre el de reglas y el Bot IA, y el duelo */
+.bt-elige{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);margin-bottom:12px}
+.bt-elige a{padding:7px 14px;border-radius:9px;color:var(--muted);text-decoration:none;font-weight:600;font-size:.92rem}
+.bt-elige a[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.bt-duelo{background:var(--accent-soft);border-radius:10px;padding:10px 12px;margin:8px 0}

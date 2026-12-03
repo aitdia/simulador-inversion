@@ -20,7 +20,7 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view as ventanas
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import motor, yahoo  # noqa: E402
+import ia, motor, yahoo  # noqa: E402
 
 warnings.simplefilter("ignore")
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -201,7 +201,7 @@ if os.environ.get("BOT_SOLO"):
 
 LIQ_PRECIO = 5.0          # no compra acciones de menos de 5 $
 LIQ_DINERO = 10e6         # ni las que mueven menos de 10 millones de $ al día
-H_ML = 20                 # el modelo de IA mira 20 días de bolsa hacia delante
+H_ML = ia.H                # el modelo de IA mira 20 días de bolsa hacia delante
 
 
 class Cartera:
@@ -214,34 +214,8 @@ class Cartera:
         self.max_sector = 3 if n <= 10 else (4 if n <= 15 else 5)
 
 
-# ---------------------------------------------------------------- modelo de IA
-CARACT = ["dp", "r5", "r20", "r63", "r126", "r252", "d_sma20", "d_sma50", "d_sma200", "d_max20", "d_min20",
-          "d_max252", "rsi", "sigma", "vr", "dpa", "pc126", "pc252", "rs126", "ldv",
-          "m_r20", "m_r126", "m_dsma200", "m_vix", "m_amplitud", "sector"]
-
-
-def caracteristicas(T, m):
-    """Columnas del modelo para una empresa (T: sus indicadores; m: los del mercado). Todo en proporciones."""
-    p = T["p"]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        cols = [T["dp"], T["r5"], T["r20"], T["r63"], T["r126"], T["r252"], p / T["sma20"] - 1, p / T["sma50"] - 1,
-                p / T["sma200"] - 1, p / T["max20"] - 1, p / T["min20"] - 1, p / T["max252"] - 1, T["rsi"] / 100,
-                T["sigma"], np.log(T["vr"]), T["dpa"], T["pc126"], T["pc252"], T["rs126"], np.log10(T["dv20"] + 1),
-                m["r20"], m["r126"], m["dsma200"], m["vix"] / 100, m["amplitud"], T["sector"]]
-    return np.vstack(cols).T.astype(np.float32)
-
-
-def entrenar(X, y):
-    from sklearn.ensemble import HistGradientBoostingRegressor
-    mod = HistGradientBoostingRegressor(loss="absolute_error", max_iter=250, learning_rate=0.05, max_leaf_nodes=31,
-                                        min_samples_leaf=200, l2_regularization=1.0, categorical_features=[len(CARACT) - 1],
-                                        random_state=7)
-    X = X.copy()
-    for j in range(X.shape[1]):                 # una columna sin ningún dato (al principio) se deja a 0
-        if np.isnan(X[:, j]).all():
-            X[:, j] = 0
-    mod.fit(X, y)
-    return mod
+# ---------------------------------------------------------------- modelo de IA (en ia.py)
+from ia import CARACT, caracteristicas, entrenar  # noqa: E402
 
 
 def main():
@@ -467,7 +441,7 @@ def main():
                 q["pico"] = max(q["pico"], hoy[k])
                 r = hoy[k] / q["precio"] - 1
                 if cf["modo"] == "ml":
-                    fin = r <= -q["p"] or (q["dias"] >= H_ML and not (PRED[k, t] == PRED[k, t] and PRED[k, t] > cfg_ml["umbral"]))
+                    fin = r <= -q["p"] or (q["dias"] >= H_ML and not (PRED[k, t] == PRED[k, t] and PRED[k, t] > ia.UMBRAL))
                     if cf["trail"] and q["dias"] >= H_ML and hoy[k] <= q["pico"] * (1 - q["p"]):
                         fin = True
                 elif cf["trail"]:
@@ -507,7 +481,7 @@ def main():
                             cands.append((mejor[0], k, motor.IDS[ri], salidas_lista[mejor[1]]))
                 else:
                     pr = PRED[:, t]
-                    ok = np.where(grupos[cf["univ"]] & LIQ[:, t] & (pr > cfg_ml["umbral"]))[0]
+                    ok = np.where(grupos[cf["univ"]] & LIQ[:, t] & (pr > ia.UMBRAL))[0]
                     for k in ok[np.argsort(-pr[ok])][:60]:
                         cands.append((float(pr[k]) / 2, k, "modelo_ia", None))
                 cands.sort(key=lambda x: -x[0])
@@ -529,7 +503,7 @@ def main():
                     if sid:
                         g, p, d = motor.params(sid, sg)
                     else:
-                        g, p, d = 1.0, min(0.5, max(0.08, 2.5 * (sg if sg == sg else 0.02) * np.sqrt(10))), H_ML
+                        g, p, d = 1.0, ia.limite_perdida(sg), H_ML
                     cart.efectivo -= gasto
                     cart.pos[k] = {"acciones": (gasto - com) / hoy[k], "precio": hoy[k], "coste": gasto, "regla": regla,
                                    "g": g, "p": p, "d": d, "dias": 0, "pico": hoy[k]}
@@ -545,7 +519,6 @@ def main():
     informe(cfg, carteras, base_curva, cap, com, N, syms, sin_datos, cal, tuyas, mems, plan, regs, pendientes, reaprender)
 
 
-cfg_ml = {"umbral": 0.01}
 
 
 class Memoria2:

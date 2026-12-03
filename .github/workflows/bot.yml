@@ -10,7 +10,7 @@ on:
       modo:
         description: "Qué hacer"
         type: choice
-        options: [auto, operar, vigilar, repasar, preparar, semanal, prueba, reaprender]
+        options: [auto, operar, vigilar, repasar, preparar, semanal, prueba, reaprender, entrenar_ia]
         default: auto
       forzar:
         description: "Ejecutar aunque la bolsa esté cerrada (para probar)"
@@ -27,16 +27,16 @@ concurrency:
 jobs:
   bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
-      - name: Instalar numpy
-        run: pip install --quiet numpy
+      - name: Instalar numpy y scikit-learn (para el modelo de IA)
+        run: pip install --quiet numpy scikit-learn==1.9.1 joblib
 
       - name: Recuperar la historia de las empresas (caché)
         uses: actions/cache/restore@v4
@@ -58,9 +58,18 @@ jobs:
             python3 bot/prueba.py
           elif [ "${{ steps.modo.outputs.modo }}" = "reaprender" ]; then
             python3 bot/prueba.py --reaprender
+          elif [ "${{ steps.modo.outputs.modo }}" = "entrenar_ia" ]; then
+            python3 bot/entrenar_ia.py
           else
             python3 bot/bot.py "${{ steps.modo.outputs.modo }}" ${{ inputs.forzar && '--forzar' || '' }}
           fi
+
+      - name: Ejecutar el Bot IA (justo después, con los mismos precios)
+        if: steps.modo.outputs.modo != 'prueba' && steps.modo.outputs.modo != 'reaprender' && steps.modo.outputs.modo != 'entrenar_ia'
+        continue-on-error: true
+        env:
+          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
+        run: python3 bot/bot_ia.py "${{ steps.modo.outputs.modo }}" ${{ inputs.forzar && '--forzar' || '' }}
 
       - name: Guardar la historia de las empresas (caché)
         if: hashFiles('bot/cache/.nuevo') != ''
