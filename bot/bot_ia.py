@@ -49,10 +49,19 @@ def precios_de_ahora(cfg, H):
 
 
 def modelo():
+    """Carga el modelo. Si no se puede (por ejemplo, otra versión de scikit-learn), lo vuelve a entrenar aquí mismo."""
     import joblib
-    with open(F_META, encoding="utf-8") as f:
-        meta = json.load(f)
-    return joblib.load(F_MODELO), meta
+    try:
+        with open(F_META, encoding="utf-8") as f:
+            meta = json.load(f)
+        return joblib.load(F_MODELO), meta
+    except Exception as e:
+        print("[ia] No se puede cargar el modelo (%s): lo entreno de nuevo." % e, flush=True)
+        import entrenar_ia
+        entrenar_ia.main()
+        with open(F_META, encoding="utf-8") as f:
+            meta = json.load(f)
+        return joblib.load(F_MODELO), meta
 
 
 def predecir(cfg, H, qs, fecha, con_hoy=False):
