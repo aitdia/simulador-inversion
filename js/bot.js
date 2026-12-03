@@ -15,7 +15,8 @@
   function n1(x){return (Math.round(x*1000)/10).toLocaleString("es-ES",{maximumFractionDigits:1});}
   // Forma de vender: si la posición u operación guarda su objetivo y su límite, se usan; si no, se leen del nombre.
   function salida(sid,o){var pl=o&&o.obj!=null?{g:o.obj,p:o.lim,d:o.dias_max}:partes(sid);
-    if(!pl)return "";var vol=/^vg/.test(sid||"");
+    if(!pl)return "";
+    if(D&&D.modelo&&D.modelo.trail&&o&&o.obj!=null)return (o.sigue?"ya pasó su objetivo: ":"")+"al +"+n1(pl.g)+" % deja correr la ganancia y vende si cae un "+n1(pl.p)+" % desde su máximo; si no, vende al −"+n1(pl.p)+" % o a los "+pl.d+" días";var vol=/^vg/.test(sid||"");
     return (vol&&!(o&&o.obj!=null))?"vende según lo que se mueve la acción ("+sid.replace(/vg([\d.]+)_vp([\d.]+)_d(\d+)/,"+$1 / −$2 veces su movimiento normal, o a los $3 días")+")":"vende al +"+n1(pl.g)+" %, al −"+n1(pl.p)+" % o a los "+pl.d+" días";}
   function precio(s){if(directo[s])return directo[s].c;var p=D.precios[s];return p?p.c:null;}
   function clave(){return window.INV&&window.INV.ajustes&&window.INV.ajustes.clave;}
@@ -59,7 +60,7 @@
       '<div class="fact"><span>El bot tiene</span><b class="'+cls(v.bot-b0)+'">'+usd(v.bot)+'</b><span>'+g(v.bot)+' desde el '+f0+' · '+pc(v.bot/cap-1)+' desde que empezó con '+usd0(cap)+'</span></div>'+
       '<div class="fact"><span>Con el S&amp;P 500 tendría</span><b class="'+cls((v.spy||b0)-b0)+'">'+usd(v.spy)+'</b><span>'+(v.spy?g(v.spy)+" desde el "+f0+" · el bot va "+(v.bot>=v.spy?"<span class=\"fuerte up\">por delante</span>":"<span class=\"fuerte down\">por detrás</span>"):"")+'</span></div>'+
       '<div class="fact"><span>Con tus empresas a partes iguales</span><b class="'+cls((v.ig||b0)-b0)+'">'+usd(v.ig)+'</b><span>'+(v.ig?g(v.ig)+" desde el "+f0:"")+'</span></div>'+
-      '<div class="fact"><span>Ahora mismo</span><b>'+n+(n===1?" empresa":" empresas")+'</b><span>'+usd(D.efectivo)+' sin invertir · mercado <span class="fuerte">'+reg+'</span> · '+nf+(nf===1?" regla fiable":" reglas fiables")+'</span></div>'+
+      '<div class="fact"><span>Ahora mismo</span><b>'+n+(n===1?" empresa":" empresas")+'</b><span>de '+(D.modelo&&D.modelo.npos||10)+' huecos · '+usd(D.efectivo)+' sin invertir · mercado <span class="fuerte">'+reg+'</span>'+(D.amplitud!=null?' ('+Math.round(D.amplitud*100)+' % de empresas en buena tendencia)':'')+' · '+nf+(nf===1?" regla fiable":" reglas fiables")+'</span></div>'+
       (cd?'<p class="small muted" style="grid-column:1/-1;margin:0">La comparación empieza el '+f0+' al cierre, cuando el bot ya había hecho sus primeras compras: los tres parten con el mismo dinero ('+usd(b0)+').</p>':'');
     grafico($("bt-grafico"),D.curva.slice(),true,b0);posiciones();reglas();operaciones();diario();
   }

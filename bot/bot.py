@@ -223,6 +223,12 @@ def cargar():
     for k in ("est", "rec", "sombra", "historial"):     # lo aprendido vive en memoria.json
         d.pop(k, None)
     d["version"] = 3
+    # La versión elegida por la prueba decide cuántas empresas mira, cuántas tiene a la vez y cómo vende
+    modelo = mem["modelo"]
+    n = int(modelo.get("npos") or cfg["max_posiciones"])
+    cfg["max_posiciones"] = n
+    cfg["max_por_regla"] = cfg["max_por_sector"] = 3 if n <= 10 else (4 if n <= 15 else 5)
+    cfg["_univ"], cfg["_trail"], cfg["_reg"] = modelo.get("univ", "510"), bool(modelo.get("trail")), modelo.get("reg", "spy")
     return cfg, d, mem, leer_cache()
 
 
@@ -266,7 +272,11 @@ def guardar_historial_web(d, H):
 
 
 def universo(cfg):
-    return list(dict.fromkeys(cfg["tuyas"] + cfg["grandes"] + cfg.get("sp500", [])))
+    extra = cfg.get("sp400", []) + cfg.get("sp600", []) if cfg.get("_univ") == "1510" else []
+    return list(dict.fromkeys(cfg["tuyas"] + cfg["grandes"] + cfg.get("sp500", []) + extra))
+
+
+LIQ_PRECIO, LIQ_DINERO = 5.0, 10e6      # no compra (ni aprende de) acciones de menos de 5 $ o que muevan poco dinero
 
 
 def precio_de(d, s, por_defecto=None):
@@ -297,7 +307,7 @@ def dias_de_bolsa_desde(H, fecha, contar_hoy):
 
 
 def coste_pct(cfg, d):
-    tam = max(cfg["minimo_compra"], valor_total(d) / cfg["max_posiciones"])
+    tam = max(cfg["minimo_compra"], valor_total(d) / 10)     # igual que en la prueba con la que aprendió
     return 2 * cfg["comision"] / tam
 
 
@@ -345,17 +355,34 @@ def filas_de_hoy(H, qs, fecha, con_hoy_en_historia=False):
             if not q or len(h) < 2:
                 continue
             c, v = [x[1] for x in h] + [q["c"]], [x[2] for x in h] + [0]
-        filas[s] = motor.ultimo(motor.tabla(c[-MAX_HIST:], v[-MAX_HIST:]))
-    # Comparación entre empresas: percentil de lo que han subido en 6 y 12 meses, y frente al S&P 500
+        f = motor.ultimo(motor.tabla(c[-MAX_HIST:], v[-MAX_HIST:]))
+        dv = [a * b for a, b in zip(c[-21:-1], v[-21:-1]) if b]          # dinero movido al día (sin hoy)
+        f["liq"] = c[-1] >= LIQ_PRECIO and len(dv) >= 10 and sum(dv) / len(dv) >= LIQ_DINERO
+        filas[s] = f
+    # Comparación entre empresas (solo las que se pueden comprar): percentil de lo que han subido en 6 y 12 meses, y frente al S&P 500
     for k, dest in (("r126", "pc126"), ("r252", "pc252")):
-        vals = sorted((f[k], s) for s, f in filas.items() if f[k] == f[k])
+        vals = sorted((f[k], s) for s, f in filas.items() if f[k] == f[k] and f["liq"])
         n = len(vals)
         for i, (_, s) in enumerate(vals):
             filas[s][dest] = i / (n - 1) if n >= 20 else motor.NAN
     spy = filas.get("SPY", {}).get("r126", motor.NAN)
     for f in filas.values():
         f["rs126"] = f["r126"] - spy
+        f.setdefault("pc126", motor.NAN)
+        f.setdefault("pc252", motor.NAN)
     return filas
+
+
+def amplitud(filas):
+    """Salud del mercado por dentro: % de empresas (que se pueden comprar) por encima de su media de 200 días."""
+    l = [f["p"] > f["sma200"] for s, f in filas.items() if f.get("liq") and s != "SPY" and f["sma200"] == f["sma200"]]
+    return sum(l) / len(l) if l else None
+
+
+def regimen_amplitud(filas, vix):
+    a = amplitud(filas)
+    b = "alcista" if a is None or a >= 0.5 else "bajista"
+    return b + ("_nervios" if vix and vix >= motor.VIX_NERVIOS else "_calma"), a
 
 
 def regimen_de_hoy(H, qs, fecha, mem):
@@ -379,8 +406,22 @@ def vender(cfg, d, H, qs, fecha, hora):
             g, pe, dias_max = motor.params(p["salida"], p.get("sigma"))
         rend = q["c"] / p["precio"] - 1
         dias = dias_de_bolsa_desde(H, p["fecha"], True)
+        p["pico"] = max(p.get("pico") or p["precio"], q["c"])
         motivo = None
-        if rend >= g:
+        if cfg.get("_trail"):                 # deja correr las ganancias: al llegar al objetivo no vende, le sigue
+            if rend >= g and not p.get("sigue"):
+                p["sigue"] = True
+            if p.get("sigue"):
+                caida = q["c"] / p["pico"] - 1
+                if caida <= -pe:
+                    motivo = "ha bajado un %s desde su máximo (%s desde la compra)" % (pct(-caida).lstrip("+"), pct(rend))
+                elif dias >= 3 * dias_max:
+                    motivo = "han pasado %d días de bolsa (%s)" % (dias, pct(rend))
+            elif rend <= -pe:
+                motivo = "ha tocado su límite de pérdida (%s)" % pct(rend)
+            elif dias >= dias_max:
+                motivo = "han pasado sus %d días de bolsa sin llegar al objetivo (%s)" % (dias_max, pct(rend))
+        elif rend >= g:
             motivo = "ha llegado a su objetivo de ganancia (%s)" % pct(rend)
         elif rend <= -pe:
             motivo = "ha tocado su límite de pérdida (%s)" % pct(rend)
@@ -423,21 +464,26 @@ def operar(cfg, d, mem, H, forzar=False):
         if s in qs:
             d["precios"][s] = qs[s]
     guardar_precios_web(qs)
-    reg4 = regimen_de_hoy(H, qs, fecha, mem)
-    reg = reg_para_decidir(mem, reg4)
-    d["regimen"], d["regimen4"] = motor.base(reg4), reg4
     com = cfg["comision"]
     notas = vender(cfg, d, H, qs, fecha, hora)
 
     # Señales de ahora y las reglas en las que se fía
     filas = filas_de_hoy(H, qs, fecha)
+    vix = (qs.get("^VIX") or {}).get("c")
+    if cfg.get("_reg") == "amplitud":
+        reg4, amp = regimen_amplitud(filas, vix)
+        d["amplitud"] = round(amp, 3) if amp is not None else None
+    else:
+        reg4 = regimen_de_hoy(H, qs, fecha, mem)
+    reg = reg_para_decidir(mem, reg4)
+    d["regimen"], d["regimen4"] = motor.base(reg4), reg4
     modelo = mem["modelo"]
     salidas = salidas_de(mem)
     nuevas = modelo.get("nuevas", True)
     viejas = set(motor.IDS[:22])
     cands = []
     for s, fila in filas.items():
-        if s == "SPY":
+        if s == "SPY" or not fila.get("liq"):
             continue
         ctx = motor.contexto(fila) if modelo.get("ctx") else None
         for rid in motor.senales(fila):
@@ -484,7 +530,7 @@ def operar(cfg, d, mem, H, forzar=False):
         ctx = k.split("@")[1] if "@" in k else None
         d["posiciones"][s] = {"acciones": acciones, "precio": precio, "coste": gasto, "fecha": fecha, "regla": rid,
                               "salida": sid, "obj": round(g, 4), "lim": round(pe, 4), "dias_max": dmax, "sigma": sigma,
-                              "ctx": ctx, "regimen": motor.base(reg4), "sector": sec.get(s, "")}
+                              "ctx": ctx, "regimen": motor.base(reg4), "sector": sec.get(s, ""), "pico": precio}
         donde = "Con el mercado %s" % motor.nombre_regimen(de) if de not in ("todos",) else "Contando todos los tipos de mercado"
         cuando = (" y con la empresa %s" % motor.NOMBRE_CONTEXTO[ctx]) if ctx else ""
         d["operaciones"].append({"fecha": fecha, "hora": hora, "tipo": "compra", "sym": s, "acciones": round(acciones, 6),
@@ -496,7 +542,9 @@ def operar(cfg, d, mem, H, forzar=False):
         notas.append("compra %s" % s)
 
     d["ultimo_operar"] = t.isoformat(timespec="minutes")
-    msg = "Ha mirado %d empresas con el mercado %s. " % (len(filas), motor.nombre_regimen(reg4))
+    msg = "Ha mirado %d empresas (%d se pueden comprar) con el mercado %s%s. " % (
+        len(filas), sum(1 for f in filas.values() if f.get("liq")), motor.nombre_regimen(reg4),
+        (" (%d %% de empresas en buena tendencia)" % round(d["amplitud"] * 100)) if d.get("amplitud") is not None and cfg.get("_reg") == "amplitud" else "")
     msg += ("Operaciones: " + ", ".join(notas) + ".") if notas else "No ha hecho ninguna operación."
     if evita:
         msg += " No compra %s porque presenta%s resultados estos días." % (", ".join(evita[:5]), "n" if len(evita) > 1 else "")
@@ -585,13 +633,17 @@ def repasar(cfg, d, mem, H, forzar=False):
     mem["sombra"] = quedan
 
     # 2) Señales de hoy con el cierre: se apuntan todas para aprender de ellas
-    reg4 = motor.regimen([x[1] for x in H.get("SPY", [])][:-1], spy["c"],
-                         (qs.get("^VIX") or {}).get("c"), con_vix=True)
+    filas_c = filas_de_hoy(H, qs, fecha, con_hoy_en_historia=True)
+    if cfg.get("_reg") == "amplitud":
+        reg4, amp = regimen_amplitud(filas_c, (qs.get("^VIX") or {}).get("c"))
+        d["amplitud"] = round(amp, 3) if amp is not None else None
+    else:
+        reg4 = motor.regimen([x[1] for x in H.get("SPY", [])][:-1], spy["c"], (qs.get("^VIX") or {}).get("c"), con_vix=True)
     abiertas = {(x["sym"], x["regla"]) for x in quedan}
     nuevas = 0
     if dia_nuevo:
-        for s, fila in filas_de_hoy(H, qs, fecha, con_hoy_en_historia=True).items():
-            if s == "SPY":
+        for s, fila in filas_c.items():
+            if s == "SPY" or not fila.get("liq"):
                 continue
             ctx = motor.contexto(fila)
             sig = fila.get("sigma")
