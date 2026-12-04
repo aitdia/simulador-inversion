@@ -30,10 +30,7 @@
     <a href="#compras">Mis inversiones</a>
     <a href="#bot">Bot</a>
     <a href="#bot-ia">Bot IA</a>
-    <a href="#simulador">Simulador</a>
-    <a href="#mercado">Mercado</a>
-    <a href="#cartera">Probar reparto</a>
-    <a href="#plan">Plan</a>
+    <a href="#simulador">Simular</a>
     <a href="#glosario">Glosario</a>
   </nav>
 </header>
@@ -49,10 +46,7 @@
   <div class="hoja-cab"><h2>Más</h2><button type="button" class="mini" id="mas-cerrar">Cerrar</button></div>
   <div class="hoja-lista">
     <a href="#bot-ia"><b>Bot IA</b><span>El bot que elige con inteligencia artificial</span></a>
-    <a href="#simulador"><b>Simulador</b><span>Cuánto podría valer lo que pongas</span></a>
-    <a href="#mercado"><b>Mercado</b><span>Qué opinan los analistas</span></a>
-    <a href="#cartera"><b>Probar reparto</b><span>Mezcla varias empresas</span></a>
-    <a href="#plan"><b>Plan</b><span>Cuánto poner al mes y cómo repartirlo</span></a>
+    <a href="#simulador"><b>Simular</b><span>Una empresa, una mezcla o tu plan mensual</span></a>
     <a href="#glosario"><b>Glosario</b><span>Qué significa cada palabra</span></a>
   </div>
 </dialog>
@@ -105,6 +99,7 @@
 </div>
 
 <div class="view" id="v-simulador">
+<div class="bt-elige sim-elige" role="tablist" aria-label="Qué simular"><a href="#simulador" role="tab" aria-selected="true">Una empresa</a><a href="#cartera" role="tab">Varias empresas</a><a href="#plan" role="tab">Plan mensual</a></div>
 <section class="hola">
   <div><h1>Simulador</h1><p class="muted">Simula antes de invertir: cuánto podría valer lo que pongas en una empresa.</p></div>
 </section>
@@ -215,6 +210,7 @@
       <div class="acciones" style="margin-top:8px"><input type="text" id="bs-clave" class="clave" spellcheck="false" placeholder="Pega aquí tu clave de Finnhub" aria-label="Clave de Finnhub"><button type="button" class="btn sec" id="bs-guardar">Guardar clave</button></div>
     </div>
     <p class="small" id="bs-msg" aria-live="polite"></p>
+    <p class="small" id="bs-ver-todas" hidden><a href="#mercado">← Ver todas las empresas</a></p>
   </section>
 
   <div id="bs-res" hidden>
@@ -276,9 +272,7 @@
     </section>
     <p class="small muted">Datos de Finnhub (precio, empresa, números, analistas, resultados y noticias) y TradingView (gráfico). Es información para aprender, no una recomendación de compra o venta.</p>
   </div>
-</div>
-
-<div class="view" id="v-mercado" hidden>
+<div id="bs-mercado">
   <section class="panel">
     <div class="cmp-head"><h2 id="mk-titulo"></h2><label for="mk-orden" class="small muted">Ordenar por</label><select id="mk-orden"></select></div>
     <p class="small muted" id="mk-expl"></p>
@@ -299,8 +293,11 @@
     <p class="small muted">El S&amp;P 500 no aparece porque es un fondo de 500 empresas y no tiene analistas propios. Estos datos no se actualizan solos: pídeme que los vuelva a buscar cuando quieras. Es información de terceros, no una recomendación.</p>
   </section>
 </div>
+</div>
+
 
 <div class="view" id="v-cartera" hidden>
+<div class="bt-elige sim-elige" role="tablist" aria-label="Qué simular"><a href="#simulador" role="tab">Una empresa</a><a href="#cartera" role="tab" aria-selected="true">Varias empresas</a><a href="#plan" role="tab">Plan mensual</a></div>
   <section class="panel">
     <h2>Reparte tu dinero entre varias empresas</h2>
     <div id="c-filas" class="filas"></div>
@@ -394,36 +391,15 @@
     <div class="acciones">
       <button type="button" class="btn sec" id="m-csv">Exportar CSV</button>
       <label class="btn sec" for="m-import">Importar CSV</label><input type="file" id="m-import" accept=".csv,text/csv" class="oculto">
-      <button type="button" class="btn sec" id="m-a-cartera">Probar mis posiciones en Probar reparto</button>
+      <button type="button" class="btn sec" id="m-a-cartera">Probar mis posiciones como mezcla</button>
     </div>
     <p class="small muted">Para tener las mismas operaciones en el móvil y en el ordenador, exporta el CSV en uno e impórtalo en el otro: las repetidas se saltan.</p>
   </section>
 
-  <details class="panel ajustes" id="ajustes">
-    <summary><h2>Copia de seguridad y precios automáticos</h2></summary>
-    <h3 class="sub">Copia de seguridad</h3>
-    <p class="small">Todo se guarda solo en este navegador. Si borras los datos del navegador, se pierde. Descarga una copia de vez en cuando.</p>
-    <div class="acciones">
-      <button type="button" class="btn sec" id="b-bajar">Descargar copia</button>
-      <label class="btn sec" for="b-subir">Restaurar copia</label><input type="file" id="b-subir" accept=".json,application/json" class="oculto">
-    </div>
-    <div class="acciones" id="b-confirmar" hidden>
-      <button type="button" class="btn" id="b-si">Sí, sustituir</button>
-      <button type="button" class="btn sec" id="b-no">Cancelar</button>
-    </div>
-    <p class="small" id="b-msg" aria-live="polite"></p>
-
-    <h3 class="sub">Precios automáticos (opcional)</h3>
-    <p class="small">Para que Actualizar precios funcione, crea una clave gratuita en <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> y pégala aquí. La clave se queda en este navegador y no entra en la copia de seguridad. Los precios en dólares se pasan a euros con el cambio del Banco Central Europeo.</p>
-    <div class="acciones">
-      <input type="text" id="aj-clave" class="clave" autocomplete="off" spellcheck="false" aria-label="Clave de Finnhub" placeholder="Tu clave de Finnhub">
-      <button type="button" class="btn sec" id="aj-guardar">Guardar clave</button>
-    </div>
-    <p class="small" id="aj-msg" aria-live="polite"></p>
-  </details>
 </div>
 
 <div class="view" id="v-plan" hidden>
+<div class="bt-elige sim-elige" role="tablist" aria-label="Qué simular"><a href="#simulador" role="tab">Una empresa</a><a href="#cartera" role="tab">Varias empresas</a><a href="#plan" role="tab" aria-selected="true">Plan mensual</a></div>
   <section class="panel">
     <h2>¿Cuánto tengo que poner al mes?</h2>
     <div class="form form-plan">
@@ -505,6 +481,28 @@
 <dialog class="hoja cuenta-dlg" id="cuenta-dlg" aria-labelledby="cu-tit">
   <div class="hoja-cab"><h2 id="cu-tit">Tu cuenta</h2><button type="button" class="mini" id="cu-cerrar">Cerrar</button></div>
   <div id="cu-cuerpo"></div>
+  <details class="ajustes cu-extra" id="ajustes">
+    <summary><h3>Copia en archivo y clave de precios</h3></summary>
+    <h3 class="sub">Copia de seguridad</h3>
+    <p class="small">Con la cuenta abierta todo se guarda solo en la nube. Si además quieres una copia en un archivo (por si acaso), descárgala aquí.</p>
+    <div class="acciones">
+      <button type="button" class="btn sec" id="b-bajar">Descargar copia</button>
+      <label class="btn sec" for="b-subir">Restaurar copia</label><input type="file" id="b-subir" accept=".json,application/json" class="oculto">
+    </div>
+    <div class="acciones" id="b-confirmar" hidden>
+      <button type="button" class="btn" id="b-si">Sí, sustituir</button>
+      <button type="button" class="btn sec" id="b-no">Cancelar</button>
+    </div>
+    <p class="small" id="b-msg" aria-live="polite"></p>
+
+    <h3 class="sub">Precios automáticos (opcional)</h3>
+    <p class="small">Para que Actualizar precios funcione, crea una clave gratuita en <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> y pégala aquí. La clave se queda en este navegador y no entra en la copia de seguridad. Los precios en dólares se pasan a euros con el cambio del Banco Central Europeo.</p>
+    <div class="acciones">
+      <input type="text" id="aj-clave" class="clave" autocomplete="off" spellcheck="false" aria-label="Clave de Finnhub" placeholder="Tu clave de Finnhub">
+      <button type="button" class="btn sec" id="aj-guardar">Guardar clave</button>
+    </div>
+    <p class="small" id="aj-msg" aria-live="polite"></p>
+  </details>
 </dialog>
 
 <div class="g-pop" id="g-pop" role="tooltip" hidden></div>

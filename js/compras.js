@@ -237,7 +237,7 @@
   });
   $("p-auto").addEventListener("click",function(){
     var clave=I.ajustes.clave;
-    if(!clave){pmsg("Para actualizar solos los precios necesitas una clave gratuita de Finnhub. Abre Precios automáticos, más abajo.");$("ajustes").open=true;return;}
+    if(!clave){pmsg("Para actualizar solos los precios necesitas una clave gratuita de Finnhub. Pulsa tu cuenta (arriba a la derecha) y abre «Copia en archivo y clave de precios».");$("ajustes").open=true;return;}
     var pos=I.calcular().posiciones.filter(function(p){return S.porId(p.emp);});
     if(!pos.length){pmsg("No tienes empresas de la lista con precio automático. Pon el precio a mano.");return;}
     var btn=$("p-auto");btn.disabled=true;pmsg("Buscando precios…");

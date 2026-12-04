@@ -198,3 +198,13 @@ button.seg-nom:hover b{color:var(--accent)}
 .bt-elige a{padding:7px 14px;border-radius:9px;color:var(--muted);text-decoration:none;font-weight:600;font-size:.92rem}
 .bt-elige a[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
 .bt-duelo{background:var(--accent-soft);border-radius:10px;padding:10px 12px;margin:8px 0}
+
+/* Buscar: la lista de todas las empresas solo sin una empresa abierta */
+#bs-res:not([hidden]) ~ #bs-mercado{display:none}
+/* Simular: selector de una empresa / varias / plan */
+.sim-elige{display:flex;flex-wrap:wrap;width:max-content;max-width:100%}
+/* Copia en archivo dentro del panel de cuenta */
+.cu-extra{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.cu-extra summary{cursor:pointer;list-style:revert}
+.cu-extra summary h3{display:inline;font-size:1rem;margin:0}
+.cu-extra .sub{margin-top:14px}
