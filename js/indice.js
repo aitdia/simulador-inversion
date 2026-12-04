@@ -81,16 +81,10 @@
 
   function grafico(g,c){
     if(c.length<2){g.innerHTML='<p class="small muted">La gráfica sale cuando haya al menos dos días de bolsa desde tu primera compra.</p>';return;}
-    var W=640,H=230,PT=10,PB=6,min=Infinity,max=-Infinity;
-    c.forEach(function(p){[p[1],p[2],p[3]].forEach(function(y){min=Math.min(min,y);max=Math.max(max,y);});});
-    var pad=(max-min)*0.08||10;min-=pad;max+=pad;
-    function X(i){return W*i/(c.length-1);}function Y(y){return PT+(H-PT-PB)*(1-(y-min)/(max-min));}
-    function linea(k,esc){return c.map(function(p,i){
-      if(esc&&i)return "H"+X(i).toFixed(1)+"V"+Y(p[k]).toFixed(1);
-      return (i?"L":"M")+X(i).toFixed(1)+","+Y(p[k]).toFixed(1);}).join("");}
-    g.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+
-      '<path d="'+linea(3,true)+'" class="g-base" fill="none"/><path d="'+linea(2)+'" class="g-spy"/><path d="'+linea(1)+'" class="g-bot"/></svg>'+
-      '<div class="bt-ejes small muted"><span>'+I.fechaEs(c[0][0])+'</span><span>'+I.fechaEs(c[c.length-1][0])+'</span></div>';
+    GRAF.lineas(g,{filas:c,
+      series:[{k:1,clase:"g-bot",nombre:"Tu cartera",area:true},{k:2,clase:"g-spy",nombre:"Con el S&amp;P 500"},{k:3,clase:"g-base",nombre:"Has puesto",escalon:true}],
+      fecha:I.fechaEs,valor:e2,
+      pie:'<div class="bt-ejes small muted"><span>'+I.fechaEs(c[0][0])+'</span><span>'+I.fechaEs(c[c.length-1][0])+'</span></div>'});
     var u=c[c.length-1];
     g.setAttribute("aria-label","Tu cartera "+e0(u[1])+"; lo mismo en el S&P 500 "+e0(u[2])+"; has puesto "+e0(u[3]));
   }

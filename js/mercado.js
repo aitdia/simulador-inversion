@@ -49,7 +49,7 @@
   function tarjeta(f,i){
     var e=f.e;
     return '<article class="mk-card">'+
-      '<div class="mk-top"><span class="mk-n">'+(i+1)+'</span><h3>'+esc(f.nombre)+'</h3>'+
+      '<div class="mk-top"><span class="mk-n">'+(i+1)+'</span>'+LOGO(e.id)+'<h3>'+esc(f.nombre)+'</h3>'+
       (f.potencial!==null?'<b class="mk-pot '+(f.potencial>=0?"up":"down")+'">'+pct(f.potencial)+'</b>':'')+'</div>'+
       (e.objetivo?'<p class="small">Precio '+precio(e,e.precio)+' · objetivo medio '+precio(e,e.objetivo)+'<br><span class="muted">Entre '+precio(e,e.bajo)+' y '+precio(e,e.alto)+'</span></p>':'<p class="small muted">Sin consenso disponible</p>')+
       barra(e.votos)+
@@ -68,7 +68,7 @@
     $("mk-top5").innerHTML=lista.slice(0,5).map(tarjeta).join("");
     $("mk-tabla").innerHTML=lista.map(function(f,i){
       var e=f.e;
-      return '<tr><td class="num">'+(i+1)+'</td><td><b>'+esc(f.nombre)+'</b>'+(e.nota?'<span class="d">'+esc(e.nota)+'</span>':'')+'</td>'+
+      return '<tr><td class="num">'+(i+1)+'</td><td><span class="nom-logo">'+LOGO(e.id)+'<span><b>'+esc(f.nombre)+'</b>'+(e.nota?'<span class="d">'+esc(e.nota)+'</span>':'')+'</span></span></td>'+
         '<td>'+(e.consenso||"—")+'</td><td class="num">'+(e.analistas||"—")+'</td>'+
         '<td class="num">'+(f.compra!==null?num(f.compra,0)+" %":"—")+'</td>'+
         '<td class="num">'+precio(e,e.precio)+'</td><td class="num">'+(e.objetivo?precio(e,e.objetivo):"—")+'</td>'+

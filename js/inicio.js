@@ -103,7 +103,7 @@
   }
   function tarjetaBot(){
     var box=$("in-bot");
-    if(!BOT){box.innerHTML='<p class="small muted">Cargando…</p>';return;}
+    if(!BOT){box.innerHTML=ESQ(3);return;}
     var D=BOT,pr=function(s){var q=cotiz[s];if(q)return q.c;var p=D.precios&&D.precios[s];return p?p.c:null;};
     var v=D.efectivo;Object.keys(D.posiciones).forEach(function(s){var p=D.posiciones[s],c=pr(s);v+=p.acciones*(c===null?p.precio:c);});
     var spy=pr("SPY"),vs=D.indice&&spy?D.indice.unidades*spy:null;
@@ -125,7 +125,7 @@
     box.innerHTML=(ps.length?'':'<p class="small muted">Aún no tienes acciones apuntadas: te enseño las empresas de tu lista del simulador.</p>')+
       '<ul class="hoy-lista">'+filas.map(function(f){
         var dp=f.q?f.q.dp:null,ancho=dp==null?0:Math.min(100,Math.abs(dp)*12);
-        return '<li>'+(f.sym?'<button type="button" class="seg-nom" data-abrir="'+esc(f.sym)+'">':'<span class="seg-nom">')+'<b>'+esc(f.nombre)+'</b><span class="small muted">'+esc(f.sym||"")+(f.tiene?' · tienes '+e2(f.vale):'')+'</span>'+(f.sym?'</button>':'</span>')+
+        return '<li>'+(f.sym?'<button type="button" class="seg-nom" data-abrir="'+esc(f.sym)+'">':'<span class="seg-nom">')+LOGO(f.sym)+'<b>'+esc(f.nombre)+'</b><span class="small muted">'+esc(f.sym||"")+(f.tiene?' · tienes '+e2(f.vale):'')+'</span>'+(f.sym?'</button>':'</span>')+
           '<span class="num">'+(f.q?usd(f.q.c):"—")+'</span>'+
           '<span class="barra-dp"><i class="'+cls(dp)+'" style="width:'+ancho+'%"></i></span>'+
           '<b class="num '+cls(dp)+'">'+pc(dp)+'</b></li>';
@@ -139,14 +139,14 @@
     (window.SEG?window.SEG.lista():[]).forEach(function(x){syms[x.sym]=syms[x.sym]||x.nombre;});
     if(!Object.keys(syms).length)(window.EMPRESAS||[]).forEach(function(e){if(e.id!=="SPY")syms[C.simbolo(e.id)]=e.name;});
     delete syms.SPY;
-    box.innerHTML='<p class="small muted">Buscando…</p>';
+    box.innerHTML=ESQ(3);
     Promise.all(Object.keys(syms).map(function(s){return C.resultados(s,45).then(function(r){return r?{sym:s,nombre:syms[s],r:r}:null;});})).then(function(l){
       l=l.filter(Boolean).sort(function(a,b){return a.r.date<b.r.date?-1:1;});
       if(!l.length){box.innerHTML='<p class="small muted">Ninguna presenta resultados en los próximos 45 días.</p>';return;}
       box.innerHTML='<ul class="res-lista">'+l.map(function(x){
         var d=new Date(x.r.date+"T12:00:00"),dias=Math.round((d-new Date(new Date().toDateString()))/864e5);
         return '<li><span class="res-fecha"><b>'+d.getDate()+'</b>'+d.toLocaleDateString("es-ES",{month:"short"})+'</span>'+
-          '<button type="button" class="seg-nom" data-abrir="'+esc(x.sym)+'"><b>'+esc(x.nombre)+'</b><span class="small muted">'+esc(x.sym)+' · '+(dias<=0?"hoy":dias===1?"mañana":"en "+dias+" días")+(x.r.hour==="amc"?", después del cierre":x.r.hour==="bmo"?", antes de abrir":"")+'</span></button></li>';
+          '<button type="button" class="seg-nom" data-abrir="'+esc(x.sym)+'">'+LOGO(x.sym)+'<b>'+esc(x.nombre)+'</b><span class="small muted">'+esc(x.sym)+' · '+(dias<=0?"hoy":dias===1?"mañana":"en "+dias+" días")+(x.r.hour==="amc"?", después del cierre":x.r.hour==="bmo"?", antes de abrir":"")+'</span></button></li>';
       }).join("")+'</ul>';
     });
   }

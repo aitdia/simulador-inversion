@@ -212,7 +212,7 @@
     $("p-tabla").innerHTML=pos.map(function(p){
       var v=I.valorPos(p),g=v-p.coste,peso=valor>0?v/valor*100:0;
       var d=S.porId(p.emp);
-      return '<tr><td><b>'+I.esc(p.nombre)+'</b><span class="d">'+I.num(peso,1)+' % de tu cartera</span></td>'+
+      return '<tr><td><span class="nom-logo">'+LOGO(d?d.sym.split(":").pop():p.nombre)+'<span><b>'+I.esc(p.nombre)+'</b><span class="d">'+I.num(peso,1)+' % de tu cartera</span></span></span></td>'+
         '<td class="num">'+I.num(p.acciones,6)+'</td><td class="num">'+I.mon(p.precioMedio,p.moneda)+(p.moneda==="USD"?'<span class="d">'+I.eur.format(p.costeMedio)+' con comisión</span>':"")+'</td>'+
         '<td><span class="precio-mon"><input type="number" class="precio-in" min="0" step="0.01" inputmode="decimal" data-k="'+I.esc(p.clave)+'" data-m="'+p.moneda+'" value="'+(p.precio!==null?p.precio:"")+'" aria-label="Precio actual de '+I.esc(p.nombre)+' en '+(p.moneda==="USD"?"dólares":"euros")+'"> '+(p.moneda==="USD"?"$":"€")+'</span>'+
         '<span class="d">'+(p.fechaPrecio?(p.auto?"automático, ":"")+I.fechaEs(p.fechaPrecio):"sin precio")+'</span></td>'+

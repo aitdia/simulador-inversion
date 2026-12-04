@@ -9,7 +9,7 @@
     else if(t==="oscuro")r.setAttribute("data-theme","dark");
     else r.removeAttribute("data-theme");
     var m=document.querySelector('meta[name="theme-color"]');
-    if(m)m.setAttribute("content",oscuro()?"#0d1513":"#f4f6f5");
+    if(m)m.setAttribute("content",oscuro()?"#07090c":"#f4f6f5");
   }
   function oscuro(){
     var t=elegido();

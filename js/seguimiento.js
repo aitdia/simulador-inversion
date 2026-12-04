@@ -46,7 +46,7 @@
       var salta=c&&((x.bajo&&c<=x.bajo)||(x.alto&&c>=x.alto));
       var aviso=[x.bajo?"baja de "+usd(x.bajo):"",x.alto?"sube de "+usd(x.alto):""].filter(Boolean).join(" o ");
       return '<li class="seg-item'+(salta?" salta":"")+'">'+
-        '<button type="button" class="seg-nom" data-abrir="'+esc(x.sym)+'"><b>'+esc(x.nombre)+'</b><span class="small muted">'+esc(x.sym)+'</span></button>'+
+        '<button type="button" class="seg-nom" data-abrir="'+esc(x.sym)+'">'+LOGO(x.sym)+'<b>'+esc(x.nombre)+'</b><span class="small muted">'+esc(x.sym)+'</span></button>'+
         '<span class="seg-p num">'+usd(c)+(q?'<span class="small '+cls(q.dp)+'">'+pc(q.dp)+' hoy</span>':'')+'</span>'+
         '<span class="seg-desde small">'+(desde!=null?'<span class="'+cls(desde)+'">'+pc(desde)+'</span> desde el '+fechaEs(x.desde):'<span class="muted">desde el '+fechaEs(x.desde)+'</span>')+'</span>'+
         '<span class="seg-bot"><button type="button" class="mini" data-aviso="'+esc(x.sym)+'" aria-expanded="'+(abierta===x.sym)+'">'+(aviso?"🔔 Aviso":"Poner aviso")+'</button>'+

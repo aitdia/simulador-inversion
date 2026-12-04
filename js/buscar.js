@@ -124,9 +124,10 @@
     $("bs-cmp-form").hidden=false;$("bs-sec-cmp").hidden=true;$("bs-cmp-quitar").hidden=true;$("bs-cmp-q").value="";
     if(location.hash!=="#buscar")location.hash="#buscar";
     $("bs-res").hidden=false;$("bs-msg").textContent=clave()?"Cargando "+sym+"…":"";
-    $("bs-nombre").textContent=sym;$("bs-sub").textContent="";$("bs-logo").hidden=true;
+    $("bs-nombre").textContent=sym;$("bs-sub").textContent="";$("bs-logo").hidden=true;$("bs-logo2").innerHTML=LOGO(sym,true);$("bs-logo2").hidden=false;
     ["bs-p","bs-dp","bs-hora"].forEach(function(id){$(id).textContent="";});
     ["bs-dia","bs-rango","bs-num","bs-rent","bs-anios","bs-an","bs-res-tri","bs-bot","bs-not","bs-acciones"].forEach(function(id){$(id).innerHTML="";});
+    if(clave())["bs-dia","bs-num","bs-rent","bs-an","bs-res-tri","bs-not"].forEach(function(id){$(id).innerHTML=ESQ(id==="bs-dia"?2:3);});
     grafico(sym);
     var hoy=new Date(),hace=new Date(Date.now()-10*864e5),despues=new Date(Date.now()+150*864e5);
     var iso=function(d){return d.toISOString().slice(0,10);};
@@ -143,7 +144,11 @@
     var r=[],faltan=8,t=null;
     function repinta(){
       t=null;if(yo!==pedido)return;
+      if(faltan===0)[].forEach.call(document.querySelectorAll("#bs-res .esq"),function(e){e.remove();});
       pintar(sym,{q:r[0],perfil:r[1],met:r[2]&&r[2].metric,serie:r[2]&&r[2].series,rec:r[3],res:r[4],cal:r[5],not:r[6],bot:r[7]});
+      // Lo que aún no ha llegado se queda con su esqueleto de carga.
+      if(faltan>0&&clave())[["bs-dia",0,"",2],["bs-num",2,"bs-sec-num"],["bs-rent",2,"bs-sec-rent"],["bs-an",3,"bs-sec-an"],["bs-res-tri",4,"bs-sec-res"],["bs-not",6,"bs-sec-not"]].forEach(function(a){
+        if(r[a[1]]===undefined){$(a[0]).innerHTML=ESQ(a[3]||3);if(a[2])$(a[2]).hidden=false;}});
       if(faltan>0&&clave())$("bs-msg").textContent="Cargando el resto…";
       else if(faltan===0&&r[0]&&r[0].respaldo)
         $("bs-msg").textContent="Precio de hace "+(r[0].minutos<1?"menos de un minuto":r[0].minutos+" min")+" (copia que guarda el bot)."+(clave()&&!r.slice(1,7).some(Boolean)?" Finnhub no responde ahora mismo, así que faltan los demás datos; en España pasa a veces durante los partidos de fútbol.":"");
@@ -173,7 +178,7 @@
     // Cabecera
     $("bs-nombre").textContent=pf?pf.name:(loc.e?loc.e.name:sym);
     $("bs-sub").textContent=[sym,pf&&pf.exchange,pf&&pf.finnhubIndustry,pf&&pf.country].filter(Boolean).join(" · ");
-    if(pf&&pf.logo){$("bs-logo").src=pf.logo;$("bs-logo").hidden=false;}
+    if(pf&&pf.logo){$("bs-logo").src=pf.logo;$("bs-logo").hidden=false;$("bs-logo2").hidden=true;}
     if(q){
       $("bs-p").textContent=mon(q.c,curQ);
       $("bs-dp").innerHTML='<span class="'+cls(q.d)+'">'+(q.d>0?"+":"")+num(q.d)+" ("+pc(q.dp)+") hoy</span>";

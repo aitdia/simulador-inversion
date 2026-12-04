@@ -13,6 +13,7 @@
   function cls(x){return x>0?"up":x<0?"down":"";}
   function fecha(f){var p=String(f).slice(0,10).split("-");return p[2]+"/"+p[1]+"/"+p[0];}
   function nombre(s){var e=(window.SIM&&window.SIM.DATA||[]).filter(function(d){return d.id===s;})[0];return e?e.name+' <span class="muted small">'+s+'</span>':s;}
+  function conLogo(s){return '<span class="nom-logo">'+LOGO(s)+'<span>'+nombre(s)+'</span></span>';}
   function n1(x){return (Math.round(x*1000)/10).toLocaleString("es-ES",{maximumFractionDigits:1});}
   // Forma de vender: si la posición u operación guarda su objetivo y su límite, se usan; si no, se leen del nombre.
   function salida(sid,o){
@@ -69,8 +70,16 @@
     var vr=r1[1]/r0[1]-1,vi=i1[1]/i0-1,vs=i1[2]/(I.comparar_desde?I.comparar_desde.valor:I.curva[0][2])-1;
     var gana=Math.abs(vr-vi)<0.0005?"van empatados":(vr>vi?"gana el de <b>reglas</b>":"gana el <b>Bot IA</b>");
     box.hidden=false;
-    box.innerHTML='<b>Duelo desde el '+fecha(f0)+':</b> Bot de reglas <b class="'+cls(vr)+'">'+pc(vr)+'</b> · Bot IA <b class="'+cls(vi)+'">'+pc(vi)+'</b> · S&amp;P 500 <b class="'+cls(vs)+'">'+pc(vs)+'</b> → '+gana+
-      ' (al cierre del '+fecha(i1[0])+'). Hace falta esperar meses para saber cuál es mejor de verdad.';
+    var top=Math.max(Math.abs(vr),Math.abs(vi),Math.abs(vs),0.005),empate=Math.abs(vr-vi)<0.0005;
+    function lado(nom,v,cl,gana,href){
+      return '<a class="vs-lado '+cl+(gana?' gana':'')+'" href="'+href+'">'+(gana?'<span class="vs-corona">Va ganando</span>':'')+
+        '<span class="vs-et">'+nom+'</span><b class="vs-num '+cls(v)+'">'+pc(v)+'</b>'+
+        '<span class="vs-barra"><i class="'+(v>=0?"pos":"neg")+'" style="width:'+Math.max(3,Math.abs(v)/top*100).toFixed(1)+'%"></i></span>'+
+        '<span class="small muted">'+(v>=vs?'le gana':'pierde')+' al S&amp;P 500 por '+pc(Math.abs(v-vs)).replace(/^[+−-]/,"")+'</span></a>';
+    }
+    box.innerHTML='<div class="vs-cab"><b>Duelo</b><span class="small muted">desde el '+fecha(f0)+' · cierre del '+fecha(i1[0])+'</span></div>'+
+      '<div class="vs">'+lado("Bot de reglas",vr,"reglas",!empate&&vr>vi,"#bot")+'<span class="vs-x" aria-hidden="true">VS</span>'+lado("Bot IA",vi,"ia",!empate&&vi>vr,"#bot-ia")+'</div>'+
+      '<p class="small muted vs-pie">S&amp;P 500 en el mismo tiempo: <b class="'+cls(vs)+'">'+pc(vs)+'</b>'+(empate?' · van empatados':'')+'. Hace falta esperar meses para saber cuál es mejor de verdad.</p>';
   }
   function pintar(){
     $("bt-capital").textContent=usd0(D.capital);
@@ -99,16 +108,11 @@
     var v=D?valores():null,hoy=new Date().toISOString().slice(0,10);
     if(conAhora&&c.length&&Object.keys(directo).length&&v.spy!==null)c.push([hoy+" (ahora)",v.bot,v.spy,v.ig]);
     if(c.length<2){g.innerHTML='<p class="small muted">La gráfica aparece cuando el bot lleve al menos dos días repasando el cierre.</p>';return;}
-    var W=640,H=230,PL=6,PR=6,PT=10,PB=6,min=Infinity,max=-Infinity;
-    c.forEach(function(p){[p[1],p[2],p[3]].forEach(function(y){if(y!==null&&y!==undefined){min=Math.min(min,y);max=Math.max(max,y);}});});
-    min=Math.min(min,cap);max=Math.max(max,cap);var pad=(max-min)*0.08||10;min-=pad;max+=pad;
-    function X(i){return PL+(W-PL-PR)*i/(c.length-1);}function Y(y){return PT+(H-PT-PB)*(1-(y-min)/(max-min));}
-    function linea(k){return c.map(function(p,i){return p[k]===null||p[k]===undefined?"":(i&&c[i-1][k]!=null?"L":"M")+X(i).toFixed(1)+","+Y(p[k]).toFixed(1);}).join("");}
-    var base=Y(cap);
-    g.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+
-      '<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+base+'" y2="'+base+'" class="g-base"/>'+
-      '<path d="'+linea(3)+'" class="g-ig"/><path d="'+linea(2)+'" class="g-spy"/><path d="'+linea(1)+'" class="g-bot"/></svg>'+
-      '<div class="bt-ejes small muted"><span>'+fecha(c[0][0])+'</span><span>línea de puntos: '+usd0(cap)+', el punto de partida</span><span>'+(String(c[c.length-1][0]).indexOf("ahora")>-1?"ahora":fecha(c[c.length-1][0]))+'</span></div>';
+    var fin=String(c[c.length-1][0]).indexOf("ahora")>-1?"ahora":fecha(c[c.length-1][0]);
+    GRAF.lineas(g,{filas:c,base:cap,
+      series:[{k:1,clase:"g-bot",nombre:esIA()?"Bot IA":"Bot",area:true},{k:2,clase:"g-spy",nombre:"S&amp;P 500"},{k:3,clase:"g-ig",nombre:"Tus empresas"}],
+      fecha:function(f){return String(f).indexOf("ahora")>-1?"Ahora":fecha(f);},valor:usd,
+      pie:'<div class="bt-ejes small muted"><span>'+fecha(c[0][0])+'</span><span>línea de puntos: '+usd0(cap)+', el punto de partida</span><span>'+fin+'</span></div>'});
     var u=c[c.length-1];
     g.setAttribute("aria-label","Bot "+usd0(u[1])+", S&P 500 "+usd0(u[2])+", tus empresas "+usd0(u[3]));
   }
@@ -118,7 +122,7 @@
     if(!ks.length){$("bt-pos").innerHTML='<tr><td colspan="6" class="muted">Ahora no tiene ninguna acción. Comprará cuando alguna empresa cumpla una de sus reglas fiables para el mercado de ahora.</td></tr>';return;}
     $("bt-pos").innerHTML=ks.map(function(s){
       var p=D.posiciones[s],c=precio(s),val=c===null?null:p.acciones*c,g=val===null?null:val-p.coste;
-      return '<tr class="bt-clic" data-pos="'+esc(s)+'" tabindex="0" title="Ver en la gráfica"><td>'+nombre(s)+' <span class="bt-ver" aria-hidden="true">📈</span></td><td class="num">'+fecha(p.fecha)+'</td><td class="num">'+usd(p.precio)+'</td><td class="num">'+usd(c)+(directo[s]?' <span class="small up">●</span>':"")+'</td>'+
+      return '<tr class="bt-clic" data-pos="'+esc(s)+'" tabindex="0" title="Ver en la gráfica"><td><span class="nom-logo">'+LOGO(s)+'<span>'+nombre(s)+' <span class="bt-ver" aria-hidden="true">📈</span></span></span></td><td class="num">'+fecha(p.fecha)+'</td><td class="num">'+usd(p.precio)+'</td><td class="num">'+usd(c)+(directo[s]?' <span class="small up">●</span>':"")+'</td>'+
         '<td class="num '+cls(g)+'">'+(g===null?"—":usd(g)+'<span class="d small">'+pc(g/p.coste)+'</span>')+'</td><td class="small">'+esc(NOMBRES[p.regla]||p.regla)+'<span class="d muted">'+salida(p.salida,p)+'</span></td></tr>';
     }).join("");
   }
@@ -148,7 +152,7 @@
     $("bt-ops").innerHTML=(ventas.length?'<p class="small">Ha cerrado '+ventas.length+(ventas.length===1?" operación":" operaciones")+': '+gan+' con ganancia y '+(ventas.length-gan)+' con pérdida, en total <b class="'+cls(tot)+'">'+usd(tot)+'</b> (ya con comisiones).</p>':"")+
       '<ul class="bt-lista">'+ops.map(function(o){
         var i=D.operaciones.indexOf(o);
-        return '<li class="bt-clic" data-op="'+i+'" tabindex="0"><span class="bt-tag '+(o.tipo==="compra"?"c":"v")+'">'+(o.tipo==="compra"?"Compra":"Venta")+'</span> <b>'+nombre(o.sym)+'</b> <span class="muted small">'+fecha(o.fecha)+' '+o.hora+' (hora de Nueva York)</span>'+
+        return '<li class="bt-clic" data-op="'+i+'" tabindex="0"><span class="bt-tag '+(o.tipo==="compra"?"c":"v")+'">'+(o.tipo==="compra"?"Compra":"Venta")+'</span> '+LOGO(o.sym)+'<b>'+nombre(o.sym)+'</b> <span class="muted small">'+fecha(o.fecha)+' '+o.hora+' (hora de Nueva York)</span>'+
           '<br><span class="small">'+o.acciones.toLocaleString("es-ES",{maximumFractionDigits:4})+' acciones a '+usd(o.precio)+(o.tipo==="venta"?' · resultado <b class="'+cls(o.resultado)+'">'+usd(o.resultado)+'</b> ('+pc(o.resultado_pct/100)+')':"")+'</span>'+
           '<br><span class="small muted">'+esc(o.motivo)+'</span><br><span class="small bt-vertxt">📈 Ver en la gráfica</span></li>';
       }).join("")+'</ul>'+(D.operaciones.length>40?'<p class="small muted">Se muestran las 40 últimas.</p>':"");
@@ -180,8 +184,8 @@
 
   function explicar(t){
     var dlg=$("bt-dlg");
-    $("bt-dlg-tit").innerHTML=nombre(t.sym);
-    $("bt-dlg-cuerpo").innerHTML='<p class="small muted">Cargando la gráfica…</p>';
+    $("bt-dlg-tit").innerHTML=conLogo(t.sym);
+    $("bt-dlg-cuerpo").innerHTML=ESQ(1,200);
     if(dlg.showModal&&!dlg.open)dlg.showModal();else dlg.setAttribute("open","");
     cargarHist().then(function(h){pintarExplicacion(t,h[t.sym]||[]);})
       .catch(function(){pintarExplicacion(t,[]);});
