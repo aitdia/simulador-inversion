@@ -34,7 +34,6 @@
     <a href="#mercado">Mercado</a>
     <a href="#cartera">Probar reparto</a>
     <a href="#plan">Plan</a>
-    <a href="#renta">Renta</a>
     <a href="#glosario">Glosario</a>
   </nav>
 </header>
@@ -54,7 +53,6 @@
     <a href="#mercado"><b>Mercado</b><span>Qué opinan los analistas</span></a>
     <a href="#cartera"><b>Probar reparto</b><span>Mezcla varias empresas</span></a>
     <a href="#plan"><b>Plan</b><span>Cuánto poner al mes y cómo repartirlo</span></a>
-    <a href="#renta"><b>Renta</b><span>Tus ventas para Hacienda</span></a>
     <a href="#glosario"><b>Glosario</b><span>Qué significa cada palabra</span></a>
   </div>
 </dialog>
@@ -425,36 +423,6 @@
   </details>
 </div>
 
-<div class="view" id="v-renta" hidden>
-  <section class="panel">
-    <div class="cmp-head"><h2>Tus ventas para la renta</h2><label for="r-anio" class="small muted">Año</label><select id="r-anio"></select></div>
-    <p class="small muted" id="r-presenta"></p>
-    <div class="facts" id="r-resumen"></div>
-    <div id="r-avisos" class="filas"></div>
-    <p class="muted" id="r-vacio"></p>
-    <div id="r-lista" hidden>
-      <div class="scroll">
-        <table class="izq tabla-renta">
-          <thead><tr><th>Venta</th><th>Empresa</th><th>Acciones</th><th>Valor de venta</th><th>Coste de compra</th><th>Resultado</th></tr></thead>
-          <tbody id="r-tabla"></tbody>
-        </table>
-      </div>
-    </div>
-    <div class="acciones"><button type="button" class="btn sec" id="r-csv">Descargar para la gestora (CSV)</button></div>
-    <p class="small" id="r-msg" aria-live="polite"></p>
-  </section>
-  <section class="panel">
-    <h2>Cómo se calcula</h2>
-    <ul>
-      <li><strong>Valor de venta:</strong> lo que recibes al vender, menos la comisión de la venta.</li>
-      <li><strong>Coste de compra:</strong> lo que pagaste por esas acciones, comisiones incluidas. Si compraste en varias veces, salen primero las más antiguas (FIFO).</li>
-      <li><strong>Las pérdidas se restan</strong> de las ganancias del mismo año. Lo que sobre, en los cuatro años siguientes.</li>
-      <li><strong>No incluye dividendos ni intereses</strong>, que también se declaran. Vienen en el informe fiscal anual de tu bróker.</li>
-      <li>Es una estimación para que sepas qué esperar. La cifra buena es la del informe fiscal del bróker y la de tu gestora.</li>
-    </ul>
-  </section>
-</div>
-
 <div class="view" id="v-plan" hidden>
   <section class="panel">
     <h2>¿Cuánto tengo que poner al mes?</h2>
@@ -559,7 +527,6 @@
 <script src="js/mercado.js"></script>
 <script src="js/inversiones.js"></script>
 <script src="js/compras.js"></script>
-<script src="js/renta.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/bot.js"></script>
 <script src="js/buscar.js"></script>

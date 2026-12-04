@@ -2,7 +2,7 @@
 // En el ordenador van arriba; en el móvil, abajo las principales y el resto en «Más».
 (function(){
   "use strict";
-  var VISTAS=["inicio","buscar","compras","bot","simulador","mercado","cartera","plan","renta","glosario"];
+  var VISTAS=["inicio","buscar","compras","bot","simulador","mercado","cartera","plan","glosario"];
   var ABAJO=["inicio","buscar","compras","bot"];
   var $=function(id){return document.getElementById(id);};
   var anterior=null;

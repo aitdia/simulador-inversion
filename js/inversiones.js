@@ -1,5 +1,5 @@
 // Mis inversiones: datos guardados en el navegador y cálculos compartidos por
-// las pestañas Mis inversiones, Renta y Plan.
+// las pestañas Mis inversiones y Plan.
 //
 // Cada operación: {id, fecha "AAAA-MM-DD", tipo "compra"|"venta", emp (id de datos.js u "otra"),
 //                  nombre (si es "otra"), acciones, precio y importe en su moneda, moneda "EUR"|"USD",
